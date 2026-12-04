@@ -37,4 +37,14 @@ interface RouterOsClient
      * @return array<string, array{entries: int, rules: int}>
      */
     public function addressLists(): array;
+
+    /**
+     * PPP → Secret accounts and the L2TP server settings with the IPsec pre-shared key.
+     * Read-only, for the panel page «Облікові записи VPN». Passwords come only when the
+     * router user has the "sensitive" policy (otherwise null).
+     *
+     * @return array{secrets: list<array{name: string, password: ?string, profile: string, service: string, disabled: bool}>,
+     *               l2tp: array{enabled: bool, useIpsec: string, secret: ?string, auth: string}|null}
+     */
+    public function vpnCredentials(): array;
 }

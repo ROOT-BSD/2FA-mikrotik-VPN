@@ -77,6 +77,15 @@ final class FakeRouter implements RouterOsClient
         return \VpnGw\RouterOs\AddressLists::build($counts, $this->ruleLists);
     }
 
+    /** @var array{secrets: list<array{name: string, password: ?string, profile: string, service: string, disabled: bool}>, l2tp: array{enabled: bool, useIpsec: string, secret: ?string, auth: string}|null} */
+    public array $vpn = ['secrets' => [], 'l2tp' => null];
+
+    public function vpnCredentials(): array
+    {
+        $this->guard('vpn');
+        return $this->vpn;
+    }
+
     private function guard(string $op): void
     {
         $this->calls[] = $op;

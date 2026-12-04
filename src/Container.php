@@ -16,6 +16,7 @@ use VpnGw\Auth\EmailOtp;
 use VpnGw\Auth\LdapAuthenticator;
 use VpnGw\Auth\TotpService;
 use VpnGw\Http\Admin\AuthController as AdminAuthController;
+use VpnGw\Http\Admin\AdminsController;
 use VpnGw\Http\Admin\AuthenticatorsController;
 use VpnGw\Http\Admin\DashboardController;
 use VpnGw\Http\Admin\LogsController;
@@ -194,47 +195,60 @@ final class Container
         return $this->get(__FUNCTION__, fn () => new Diagnostics($this->cfg, $this->authenticator(), $this->notifier(), $this->settingsStore(), $this->clock()->now()), Diagnostics::class);
     }
 
+    /** @return \Closure(string): ?string */
+    private function adminStamp(): \Closure
+    {
+        return fn (string $login): ?string => $this->adminAuth()->stamp($login);
+    }
+
+    public function adminsController(): AdminsController
+    {
+        return $this->get(__FUNCTION__, fn () => (new AdminsController(
+            $this->cfg, $this->session, $this->view(), $this->clock(), $this->audit(), $this->adminAuth(), $this->db(),
+        ))->withAccountCheck($this->adminStamp()), AdminsController::class);
+    }
+
     public function adminAuthController(): AdminAuthController
     {
-        return $this->get(__FUNCTION__, fn () => new AdminAuthController(
+        return $this->get(__FUNCTION__, fn () => (new AdminAuthController(
             $this->cfg, $this->session, $this->view(), $this->clock(), $this->audit(), $this->adminAuth(), $this->rateLimiter(),
-        ), AdminAuthController::class);
+        ))->withAccountCheck($this->adminStamp()), AdminAuthController::class);
     }
 
     public function dashboardController(): DashboardController
     {
-        return $this->get(__FUNCTION__, fn () => new DashboardController(
+        return $this->get(__FUNCTION__, fn () => (new DashboardController(
             $this->cfg, $this->session, $this->view(), $this->clock(), $this->audit(), $this->db(), $this->jobs(),
             fn (): AccessGranter => $this->granter(),
-        ), DashboardController::class);
+        ))->withAccountCheck($this->adminStamp()), DashboardController::class);
     }
 
     public function authenticatorsController(): AuthenticatorsController
     {
-        return $this->get(__FUNCTION__, fn () => new AuthenticatorsController(
-            $this->cfg, $this->session, $this->view(), $this->clock(), $this->audit(), $this->db(),
-        ), AuthenticatorsController::class);
+        return $this->get(__FUNCTION__, fn () => (new AuthenticatorsController(
+            $this->cfg, $this->session, $this->view(), $this->clock(), $this->audit(), $this->db(), $this->diagnostics(),
+        ))->withAccountCheck($this->adminStamp()), AuthenticatorsController::class);
     }
 
     public function settingsController(): SettingsController
     {
-        return $this->get(__FUNCTION__, fn () => new SettingsController(
+        return $this->get(__FUNCTION__, fn () => (new SettingsController(
             $this->cfg, $this->session, $this->view(), $this->clock(), $this->audit(), $this->settingsStore(), $this->diagnostics(),
-        ), SettingsController::class);
+        ))->withAccountCheck($this->adminStamp()), SettingsController::class);
     }
 
     public function logsController(): LogsController
     {
-        return $this->get(__FUNCTION__, fn () => new LogsController(
+        return $this->get(__FUNCTION__, fn () => (new LogsController(
             $this->cfg, $this->session, $this->view(), $this->clock(), $this->audit(), $this->logReader(),
-        ), LogsController::class);
+        ))->withAccountCheck($this->adminStamp()), LogsController::class);
     }
 
     public function maintenanceController(): MaintenanceController
     {
-        return $this->get(__FUNCTION__, fn () => new MaintenanceController(
+        return $this->get(__FUNCTION__, fn () => (new MaintenanceController(
             $this->cfg, $this->session, $this->view(), $this->clock(), $this->audit(), $this->jobs(),
-        ), MaintenanceController::class);
+        ))->withAccountCheck($this->adminStamp()), MaintenanceController::class);
     }
 
     /**

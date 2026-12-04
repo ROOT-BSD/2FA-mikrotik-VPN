@@ -95,6 +95,17 @@ final class RestClientV7 implements RouterOsClient
         return AddressLists::build($entries, $refs);
     }
 
+    public function vpnCredentials(): array
+    {
+        $secrets = VpnCredentials::secrets($this->request('GET', '/ppp/secret'));
+        try {
+            $l2tp = VpnCredentials::l2tp($this->request('GET', '/interface/l2tp-server/server'));
+        } catch (RouterOsException) {
+            $l2tp = null;
+        }
+        return ['secrets' => $secrets, 'l2tp' => $l2tp];
+    }
+
     /**
      * @param 'GET'|'PUT'|'PATCH'|'DELETE' $method
      * @param array<string, string> $query

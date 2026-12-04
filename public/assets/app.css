@@ -63,3 +63,17 @@ details > summary { cursor: pointer; }
 .tile-link .card { transition: border-color .15s, box-shadow .15s; }
 .tile-link:hover .card, .tile-link:focus-visible .card { border-color: var(--bs-primary); box-shadow: 0 .25rem .75rem rgba(13,110,253,.15) !important; }
 #grants { scroll-margin-top: 1rem; }
+
+/* «Облікові записи VPN»: hidden passwords (no JavaScript — <details>) */
+details.secret { display: inline-block; }
+details.secret > summary { cursor: pointer; color: var(--bs-primary); font-size: .875em; list-style: none; }
+details.secret > summary::-webkit-details-marker { display: none; }
+details.secret > summary::before { content: "••••••  "; color: var(--bs-secondary-color); letter-spacing: .05em; }
+details.secret[open] > summary { display: none; }
+details.secret code { font-size: .95em; white-space: pre; }
+
+/* admin menu: 9 items + login/«Вийти» fit one line at 1280 px */
+@media (min-width: 1200px) {
+  body.admin .navbar .navbar-brand { margin-right: .5rem; }
+  body.admin .navbar .navbar-nav .nav-link { padding-left: .4rem; padding-right: .4rem; font-size: .97rem; }
+}

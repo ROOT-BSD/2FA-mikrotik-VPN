@@ -1,6 +1,6 @@
 # VPN-GW: посібник розробника
 
-**Версія документа 5.0 · 21.11.2026 · відповідає коду VPN-GW 0.10.9** · Супровідні документи: `INSTALL_GUIDE.md` (встановлення), `ADMIN_GUIDE.md` (панель адміністратора), `USER_GUIDE.md` (для співробітників), `VPN-GW_Як_це_працює.docx` (огляд), `CHANGELOG.md`
+**Версія документа 5.0 · 21.11.2026 · відповідає коду VPN-GW 1.0.1** · Супровідні документи: `INSTALL_GUIDE.md` (встановлення), `ADMIN_GUIDE.md` (панель адміністратора), `USER_GUIDE.md` (для співробітників), `VPN-GW_Як_це_працює.docx` (огляд), `CHANGELOG.md`
 
 Документ описує архітектуру і внутрішню будову реалізованого порталу: де що лежить, як працює кожен модуль, які рішення безпеки закладено і як вносити зміни. Код — у репозиторії; тут лише ключові фрагменти.
 
@@ -145,6 +145,12 @@ Webroot — лише `public/`. `src/`, `.env`, `vendor/`, `/var/lib/vpn-gw` з�
 | GET/POST | `/admin/routers/add`, `/admin/routers/edit/{назва}` | Admin\Settings::router | сторінка маршрутизатора (`router[...]`, `action=save` / `lists`): `ROUTERS`, `ROUTER_PASSWORDS`, `MT_SSH_HOSTKEYS` перебудовуються зі збережених маршрутизаторів з цим заміненим / доданим тими самими перевірками (`readRouters` тощо) |
 | GET | `/admin/authenticators` (`q`) | Admin\Authenticators | зареєстровані автентифікатори (`Database::listTotp`, без секретів) |
 | POST | `/admin/authenticators/delete` | Admin\Authenticators | видалення прив'язки (`Database::deleteTotp`), подія `admin_totp_reset` |
+| GET | `/admin/admins` | Admin\Admins | «Адміністратори»: перелік і форма створення (`Database::listAdmins`) |
+| POST | `/admin/admins/create` | Admin\Admins | новий адміністратор (`login` — ім'я або e-mail, `email` — необов'язково, `new`/`repeat` або `generate=1` — пароль показується один раз), подія `admin_user_created` |
+| GET, POST | `/admin/admins/{login}/password` | Admin\Admins | пароль іншому адміністратору (свій — `/admin/password`), подія `admin_user_password_reset` |
+| POST | `/admin/admins/delete` | Admin\Admins | видалення (не себе), подія `admin_user_deleted` |
+| GET | `/admin/vpn-accounts` | Admin\Authenticators | сторінка «Облікові записи VPN (PPP)» (без звернення до маршрутизаторів) |
+| POST | `/admin/vpn-accounts` | Admin\Authenticators | читання PPP → Secret і L2TP Server (`RouterOsClient::vpnCredentials`), зіставлення (`Admin\VpnAccounts`), подія `admin_ppp_view` |
 | POST | `/admin/grants/revoke` | Admin\Dashboard | «Відключити»: `AccessGranter::revoke` для активного доступу з таблиці `grants`, подія `admin_revoke` |
 | GET/POST | `/admin/settings/{mikrotik,mail,ad,logs,backup}` | Admin\Settings | `action=save` / `test` / `reset:KEY`; для mikrotik ще `lists`, `delete_router` і `toggle_router` (+ `router=<назва>`; окремі форми `#router-delete`, `#router-toggle`, кнопки прив'язані атрибутом `form`) |
 | GET | `/admin/logs` | Admin\Logs | перегляд журналу (`file` — назва файлу або `*` — усі файли, `q`, `level`, `category`) |
@@ -270,7 +276,7 @@ JSON-рядок на подію → файл `LOG_PATH` (0600) + syslog `LOG_LOC
 
 ### 5.10. Панель адміністратора
 
-**Автентифікація** (`Admin\AdminAuth`, таблиця `admins`): локальні облікові записи, незалежні від AD (панель має працювати, коли налаштування AD хибні). Пароль — `password_hash(PASSWORD_ARGON2ID)`, мінімум 12 символів, без логіна в паролі; для неіснуючого логіна виконується `password_verify` з фіктивним хешем (однаковий час відповіді). Ліміти: `admin-ip:` за `RATE_LOGIN_IP`, `admin-user:` 5/900 с, блокування `LOCKOUT_SECONDS`. Сесія: `session_regenerate_id`, прив'язка до `REMOTE_ADDR`, 30 хв бездіяльності, 8 год максимум. Адміністратори керуються `bin/admin.php`; перший створює `install.sh`.
+**Автентифікація** (`Admin\AdminAuth`, таблиця `admins`): локальні облікові записи, незалежні від AD (панель має працювати, коли налаштування AD хибні). Логін — ім'я `^[a-z0-9][a-z0-9._-]{1,31}$` або адреса e-mail (`AdminAuth::isEmail`; така адреса зберігається в таблиці `admin_emails`, міграція 004). Пароль — `password_hash(PASSWORD_ARGON2ID)`, мінімум 10 символів (`AdminAuth::MIN_PASSWORD`), без логіна (і частини адреси до `@`) в паролі; для неіснуючого логіна виконується `password_verify` з фіктивним хешем (однаковий час відповіді). Ліміти: `admin-ip:` за `RATE_LOGIN_IP`, `admin-user:` 5/900 с, блокування `LOCKOUT_SECONDS`. Сесія: `session_regenerate_id`, прив'язка до `REMOTE_ADDR`, 30 хв бездіяльності, 8 год максимум. Адміністратори керуються `bin/admin.php`; перший створює `install.sh`.
 
 **Налаштування** (`Http\Admin\SettingsController`): форма будується з `SettingsSchema::SECTIONS` (типи полів `text, int, bool, select, secret, routers, categories`). Збереження:
 1. зчитати поля; порожнє поле `secret` = не змінювати, прапорець `__clear` = очистити;
@@ -407,3 +413,7 @@ composer install && composer test && composer stan && composer audit
 - Частковий запис: якщо один маршрутизатор недоступний, на інших запис може залишитися (обмежений timeout).
 - Android 12+ не має вбудованого клієнта L2TP/IPsec — потрібен сторонній застосунок або перехід на IKEv2.
 - Відкриті питання: доступність пошти ззовні за AD-паролем (`EMAIL_OTP_ENABLED`); поріг lockout в AD (`RATE_LOGIN_USER` має бути меншим); PPP-автентифікація L2TP (локальні секрети чи RADIUS); писати IP на всі маршрутизатори чи лише на обраний.
+
+### Сесії адміністраторів
+
+`AdminController::withAccountCheck()` (підключає `Container`) на кожному запиті порівнює `admin_stamp` у сесії з `AdminAuth::stamp()` — SHA-256 від хешу пароля облікового запису. Видалення облікового запису або зміна його пароля змінює (прибирає) відбиток, і сесія завершується. Після зміни власного пароля `AuthController::password()` оновлює відбиток у поточній сесії. Сесія без відбитка (до 0.12) приймає поточний.

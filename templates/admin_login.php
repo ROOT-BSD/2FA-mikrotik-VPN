@@ -16,7 +16,7 @@ $error ??= null;
     <input type="hidden" name="csrf" value="<?= $e($csrf) ?>">
     <div class="mb-3">
         <label for="username" class="form-label">Логін адміністратора</label>
-        <input id="username" name="username" class="form-control" required maxlength="32" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus>
+        <input id="username" name="username" class="form-control" required maxlength="254" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus>
     </div>
     <div class="mb-3">
         <label for="password" class="form-label">Пароль</label>

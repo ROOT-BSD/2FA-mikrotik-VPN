@@ -40,6 +40,7 @@ final class AdminPanelTest extends TestCase
     private FrozenClock $clock;
     private Database $db;
     private FakeDiagnostics $diag;
+    private ?\Monolog\Handler\TestHandler $auditLog = null;
     private ?FakeRouter $router = null;
     private string $tmp;
     /** @var array<string, string> */
@@ -82,7 +83,7 @@ final class AdminPanelTest extends TestCase
         $this->app = App::create(new Container($cfg, $this->session, [
             'clock' => $this->clock,
             'db' => $this->db,
-            'audit' => AuditLogger::null(),
+            'audit' => new AuditLogger(new \Monolog\Logger('t', [$this->auditLog ??= new \Monolog\Handler\TestHandler()])),
             'authenticator' => new FakeAuthenticator(),
             'diagnostics' => $this->diag,
             'granter' => new AccessGranter(
@@ -227,12 +228,165 @@ final class AdminPanelTest extends TestCase
         self::assertSame(422, $r->getStatusCode());
         $r = $this->request('POST', '/admin/password', ['current' => self::PASSWORD, 'new' => 'short', 'repeat' => 'short']);
         self::assertSame(422, $r->getStatusCode());
-        self::assertStringContainsString('12 символів', self::body($r));
+        self::assertStringContainsString('10 символів', self::body($r));
         $r = $this->request('POST', '/admin/password', ['current' => self::PASSWORD, 'new' => 'New-Password-2026', 'repeat' => 'New-Password-2026']);
         self::assertSame(303, $r->getStatusCode());
         $auth = new AdminAuth($this->db, $this->clock);
         self::assertTrue($auth->verify('admin', 'New-Password-2026'));
         self::assertFalse($auth->verify('admin', self::PASSWORD));
+        self::assertSame(200, $this->request('GET', '/admin')->getStatusCode(), 'own password change keeps this session');
+    }
+
+    // ---- administrators (0.12) ----------------------------------------------------------
+
+    public function testAdminsPageAndCreate(): void
+    {
+        $auth = new AdminAuth($this->db, $this->clock);
+        $auth->setPassword('operator', 'Opr-Pass-2026-xyz');
+        $this->login();
+        $html = self::body($this->request('GET', '/admin/admins'));
+        self::assertStringContainsString('>Адміністратори</a>', $html, 'menu item');
+        self::assertStringContainsString('Мій пароль', $html, 'tab');
+        self::assertMatchesRegularExpression('~admin <span class="badge[^"]*">ви</span>~', $html);
+        self::assertStringContainsString('name="login" value="operator"', $html);
+        self::assertStringNotContainsString('name="login" value="admin"', $html, 'no delete button for oneself');
+        self::assertStringContainsString('/admin/admins/operator/password', $html);
+
+        $form = ['login' => 'Ivan.Admin', 'new' => 'Ivn-Adm-Pass-2026', 'repeat' => 'Ivn-Adm-Pass-2026'];
+        $r = $this->request('POST', '/admin/admins/create', $form);
+        self::assertSame(303, $r->getStatusCode(), self::body($r));
+        self::assertTrue($auth->verify('ivan.admin', 'Ivn-Adm-Pass-2026'), 'login lower-cased');
+        self::assertStringContainsString('Адміністратора «ivan.admin» створено', self::body($this->request('GET', '/admin/admins')));
+
+        foreach ([
+            [['login' => 'ivan.admin'] + $form, 'уже існує'],
+            [['login' => 'x'] + $form, 'Логін: 2–32'],
+            [['login' => '../etc'] + $form, 'Логін: 2–32'],
+            [['login' => 'petro', 'new' => 'short', 'repeat' => 'short'], '10 символів'],
+            [['login' => 'petro', 'new' => 'Petro-Pass-2026-1', 'repeat' => 'Petro-Pass-2026-2'], 'не збігаються'],
+            [['login' => 'petro', 'new' => 'petro-Pass-2026', 'repeat' => 'petro-Pass-2026'], 'не може містити логін'],
+        ] as [$body, $msg]) {
+            $r = $this->request('POST', '/admin/admins/create', $body);
+            self::assertSame(422, $r->getStatusCode(), $msg);
+            self::assertStringContainsString($msg, self::body($r));
+        }
+        self::assertFalse($auth->exists('petro'));
+
+        $r = $this->request('POST', '/admin/admins/create', ['login' => 'petro', 'generate' => '1']);
+        self::assertSame(200, $r->getStatusCode());
+        $html = self::body($r);
+        self::assertSame(1, preg_match('~<code class="user-select-all fs-6">([A-Za-z0-9]{20})</code>~', $html, $m), 'generated password shown once');
+        self::assertTrue($auth->verify('petro', $m[1]));
+        self::assertStringNotContainsString($m[1], self::body($this->request('GET', '/admin/admins')), 'not shown again');
+        $log = json_encode(array_map(static fn ($x) => [$x->message, $x->context], $this->auditLog?->getRecords() ?? [])) ?: '';
+        self::assertStringContainsString('admin_user_created', $log);
+        self::assertStringNotContainsString($m[1], $log, 'password not logged');
+        self::assertStringNotContainsString('Ivn-Adm-Pass-2026', $log);
+    }
+
+    /** 1.0.1: an e-mail as the login is remembered as the administrator's e-mail. */
+    public function testAdminEmailLogin(): void
+    {
+        $auth = new AdminAuth($this->db, $this->clock);
+        $this->login();
+        $r = $this->request('POST', '/admin/admins/create', ['login' => 'M.Hlushak@NERC.gov.ua', 'new' => 'Gate-Pass-2026', 'repeat' => 'Gate-Pass-2026']);
+        self::assertSame(303, $r->getStatusCode(), self::body($r));
+        self::assertTrue($auth->exists('m.hlushak@nerc.gov.ua'));
+        self::assertSame('m.hlushak@nerc.gov.ua', $this->db->adminEmail('m.hlushak@nerc.gov.ua'));
+        $html = self::body($this->request('GET', '/admin/admins'));
+        self::assertMatchesRegularExpression('~m\.hlushak@nerc\.gov\.ua</td>\s*<td>m\.hlushak@nerc\.gov\.ua</td>~', $html);
+        self::assertStringContainsString('/admin/admins/m.hlushak%40nerc.gov.ua/password', $html);
+
+        // a short login with an e-mail given separately
+        $r = $this->request('POST', '/admin/admins/create', ['login' => 'operator', 'email' => 'Ops@Company.ua', 'generate' => '1']);
+        self::assertSame(200, $r->getStatusCode());
+        self::assertSame('ops@company.ua', $this->db->adminEmail('operator'));
+        foreach ([
+            [['login' => 'bad@', 'generate' => '1'], 'або адреса e-mail'],
+            [['login' => 'a@b', 'generate' => '1'], 'або адреса e-mail'],
+            [['login' => 'petro', 'email' => 'not-an-email', 'generate' => '1'], 'Неправильна адреса e-mail'],
+            [['login' => 'olena@company.ua', 'new' => 'olena-2026-xyz', 'repeat' => 'olena-2026-xyz'], 'не може містити логін'],
+        ] as [$body, $msg]) {
+            $r = $this->request('POST', '/admin/admins/create', $body);
+            self::assertSame(422, $r->getStatusCode(), $msg);
+            self::assertStringContainsString($msg, self::body($r));
+        }
+        self::assertFalse($auth->exists('petro'));
+
+        // the e-mail login works for signing in and for a password reset
+        self::assertStringContainsString('Новий пароль адміністратора m.hlushak@nerc.gov.ua', self::body($this->request('GET', '/admin/admins/m.hlushak%40nerc.gov.ua/password')));
+        $r = $this->request('POST', '/admin/admins/m.hlushak@nerc.gov.ua/password', ['new' => 'Gate-Pass-2027', 'repeat' => 'Gate-Pass-2027']);
+        self::assertSame(303, $r->getStatusCode());
+        $this->request('POST', '/admin/logout');
+        $r = $this->request('POST', '/admin/login', ['username' => 'M.Hlushak@nerc.gov.ua', 'password' => 'Gate-Pass-2027']);
+        self::assertSame('/k7f3x/admin', $r->getHeaderLine('Location'));
+
+        $this->request('POST', '/admin/admins/delete', ['login' => 'operator']);
+        self::assertNull($this->db->adminEmail('operator'), 'e-mail removed with the account');
+    }
+
+    public function testMinPasswordLengthIsTen(): void
+    {
+        self::assertSame(10, AdminAuth::MIN_PASSWORD);
+        self::assertNull(AdminAuth::passwordProblem('Qw3!rty9Za', 'admin'));
+        self::assertNotNull(AdminAuth::passwordProblem('Qw3!rty9Z', 'admin'));
+    }
+
+    public function testAdminPasswordResetAndDelete(): void
+    {
+        $auth = new AdminAuth($this->db, $this->clock);
+        $auth->setPassword('operator', 'Opr-Pass-2026-xyz');
+        $this->login();
+        self::assertSame('/k7f3x/admin/password', $this->request('GET', '/admin/admins/admin/password')->getHeaderLine('Location'), 'own password — with the current one');
+        self::assertStringContainsString('Новий пароль адміністратора operator', self::body($this->request('GET', '/admin/admins/operator/password')));
+        $r = $this->request('POST', '/admin/admins/operator/password', ['new' => 'x', 'repeat' => 'x']);
+        self::assertSame(422, $r->getStatusCode());
+        $r = $this->request('POST', '/admin/admins/operator/password', ['new' => 'Opr-New-2026-xyz', 'repeat' => 'Opr-New-2026-xyz']);
+        self::assertSame(303, $r->getStatusCode());
+        self::assertTrue($auth->verify('operator', 'Opr-New-2026-xyz'));
+        self::assertFalse($auth->verify('operator', 'Opr-Pass-2026-xyz'));
+        self::assertStringContainsString('Такого адміністратора немає', self::body($this->request('GET', '/admin/admins', [])) . self::body($this->request('GET', '/admin/admins/nobody/password')) . self::body($this->request('GET', '/admin/admins')));
+
+        $r = $this->request('POST', '/admin/admins/delete', ['login' => 'admin']);
+        self::assertStringContainsString('Не можна видалити власний', self::body($this->request('GET', '/admin/admins')));
+        self::assertTrue($auth->exists('admin'));
+        $this->request('POST', '/admin/admins/delete', ['login' => 'operator']);
+        self::assertFalse($auth->exists('operator'));
+        self::assertStringContainsString('«operator» видалено', self::body($this->request('GET', '/admin/admins')));
+        $this->request('POST', '/admin/admins/delete', ['login' => 'operator']);
+        self::assertStringContainsString('вже немає', self::body($this->request('GET', '/admin/admins')));
+    }
+
+    public function testAdminsNeedLoginAndCsrf(): void
+    {
+        foreach (['/admin/admins' => 'GET', '/admin/admins/create' => 'POST', '/admin/admins/delete' => 'POST'] as $path => $method) {
+            self::assertSame('/k7f3x/admin/login', $this->request($method, $path, ['login' => 'x1', 'generate' => '1'])->getHeaderLine('Location'), $path);
+        }
+        $this->login();
+        $r = $this->request('POST', '/admin/admins/create', ['login' => 'hacker', 'generate' => '1'], csrf: false);
+        self::assertContains($r->getStatusCode(), [400, 403]);
+        self::assertFalse((new AdminAuth($this->db, $this->clock))->exists('hacker'));
+    }
+
+    public function testSessionEndsWhenAccountDeletedOrPasswordReset(): void
+    {
+        $auth = new AdminAuth($this->db, $this->clock);
+        $this->login();
+        self::assertSame(200, $this->request('GET', '/admin')->getStatusCode());
+        $auth->setPassword('admin', 'Changed-Elsewhere-2026'); // e.g. another administrator or bin/admin.php
+        self::assertSame('/k7f3x/admin/login', $this->request('GET', '/admin')->getHeaderLine('Location'));
+
+        $auth->setPassword('admin', self::PASSWORD);
+        $this->login();
+        $this->db->deleteAdmin('admin');
+        self::assertSame('/k7f3x/admin/login', $this->request('GET', '/admin')->getHeaderLine('Location'));
+
+        // a session from before 0.12 (no stamp) adopts the current one
+        $auth->setPassword('admin', self::PASSWORD);
+        $this->login();
+        $this->session->remove('admin_stamp');
+        self::assertSame(200, $this->request('GET', '/admin')->getStatusCode());
+        self::assertSame($auth->stamp('admin'), $this->session->str('admin_stamp'));
     }
 
     // ---- settings ---------------------------------------------------------------------
@@ -860,6 +1014,60 @@ final class AdminPanelTest extends TestCase
         self::assertStringContainsString('Користувача ivanenko (198.51.100.7) відключено', $html);
         self::assertStringNotContainsString('>Відключити</button>', $html);
         self::assertSame(0, $this->db->countActiveGrants($now->format(DATE_ATOM)));
+    }
+
+    /** 0.11: «Облікові записи VPN» — authenticators next to PPP → Secret, L2TP IPsec key. */
+    public function testVpnAccountsPage(): void
+    {
+        $this->db->insertTotp('ivanenko', 'enc', 0, 'self', '2026-11-20 10:00:00');
+        $this->db->insertTotp('petrenko', 'enc', 0, 'self', '2026-11-20 10:00:00');
+        $this->db->insertTotp('sydorenko', 'enc', 0, 'self', '2026-11-20 10:00:00');
+        $this->db->setUserEmail('ivanenko', 'ivan@company.ua', '2026-11-20 10:00:00');
+        $this->login();
+
+        $html = self::body($this->request('GET', '/admin/vpn-accounts'));
+        self::assertStringContainsString('Облікові записи VPN (PPP)</a>', $html, 'tab next to the authenticators');
+        self::assertStringContainsString('>Отримати з MikroTik</button>', $html);
+        self::assertSame([], $this->diag->calls, 'routers are not read on GET');
+        self::assertStringNotContainsString('Shared-IPsec-Key', $html);
+        self::assertStringContainsString('/admin/vpn-accounts">Облікові записи VPN (PPP)', self::body($this->request('GET', '/admin/authenticators')));
+
+        $r = $this->request('POST', '/admin/vpn-accounts');
+        self::assertSame(200, $r->getStatusCode());
+        self::assertSame('no-store', $r->getHeaderLine('Cache-Control'));
+        $html = self::body($r);
+        self::assertSame(['vpn'], $this->diag->calls);
+        self::assertStringContainsString('<strong>branch:</strong> Connection timed out', $html);
+        self::assertStringContainsString('<details class="secret"><summary>показати</summary><code class="user-select-all">Shared-IPsec-Key</code></details>', $html);
+        self::assertStringContainsString('<td>required</td>', $html);
+        self::assertStringContainsString('<code>Ivanenko</code>', $html);
+        self::assertStringContainsString('<span class="badge bg-success">точний</span>', $html);
+        self::assertStringContainsString('<code class="user-select-all">Pa ss&lt;1&gt;</code>', $html, 'password escaped');
+        self::assertStringContainsString('ivan@company.ua', $html);
+        self::assertStringContainsString('<span class="badge bg-light text-dark border">частковий</span>', $html, 'petrenko ⊂ o.petrenko');
+        self::assertMatchesRegularExpression('~sydorenko</td>.*?немає в PPP → Secret \(core\)~s', $html);
+        self::assertStringNotContainsString('guest_old', $html, 'PPP accounts without an authenticator are not shown');
+        self::assertStringNotContainsString('без зареєстрованого автентифікатора', $html);
+        self::assertStringContainsString('недоступно', $html, 'no "sensitive" policy');
+        self::assertStringContainsString('Усього 3: точний збіг імені — 1, лише неточний збіг — 1, без облікового запису PPP — 1.', $html);
+
+        $log = json_encode(array_map(static fn ($r) => [$r->message, $r->context], $this->auditLog?->getRecords() ?? []), JSON_UNESCAPED_UNICODE) ?: '';
+        self::assertStringContainsString('admin_ppp_view', $log);
+        self::assertMatchesRegularExpression('/"accounts":4/', $log);
+        foreach (['Shared-IPsec-Key', 'Pa ss', 'G3'] as $secret) {
+            self::assertStringNotContainsString($secret, $log, 'no secrets in the audit log');
+        }
+    }
+
+    public function testVpnAccountsNeedLoginAndCsrf(): void
+    {
+        $r = $this->request('POST', '/admin/vpn-accounts');
+        self::assertSame('/k7f3x/admin/login', $r->getHeaderLine('Location'));
+        self::assertSame('/k7f3x/admin/login', $this->request('GET', '/admin/vpn-accounts')->getHeaderLine('Location'));
+        $this->login();
+        $r = $this->request('POST', '/admin/vpn-accounts', [], csrf: false);
+        self::assertContains($r->getStatusCode(), [400, 403]);
+        self::assertSame([], $this->diag->calls);
     }
 
     /** 0.10.7: the dashboard tiles lead to their pages. */

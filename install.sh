@@ -97,7 +97,9 @@ step "1. Попередні перевірки"
 [[ -f "$SRC_DIR/composer.json" && -d "$SRC_DIR/src" ]] || die "скрипт має лежати в корені проєкту VPN-GW ($SRC_DIR)"
 if [[ $CHECK_ONLY -eq 0 && -z "$DOMAIN" ]]; then die "вкажіть --domain vpn-gw.company.ua (або --check)"; fi
 [[ -z "$DOMAIN" || "$DOMAIN" =~ ^[A-Za-z0-9.-]{1,253}$ ]] || die "некоректне ім'я домену: $DOMAIN"
-[[ "$ADMIN_USER" =~ ^[a-z0-9][a-z0-9._-]{1,31}$ ]] || die "логін адміністратора: 2–32 символи a-z 0-9 . _ -"
+ADMIN_USER="${ADMIN_USER,,}"
+[[ "$ADMIN_USER" =~ ^[a-z0-9][a-z0-9._-]{1,31}$ || "$ADMIN_USER" =~ ^[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9.-]+\.[a-z0-9-]+$ ]] \
+  || die "логін адміністратора: 2–32 символи a-z 0-9 . _ - або адреса e-mail"
 
 . /etc/os-release 2>/dev/null || die "не вдалося визначити ОС"
 case "${ID:-}:${VERSION_CODENAME:-}" in

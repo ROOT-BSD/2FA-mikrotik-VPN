@@ -45,7 +45,7 @@ final class AuthController extends AdminController
     public function login(Request $request, Response $response): Response
     {
         $ip = $this->remote($request);
-        $user = strtolower(trim($this->field($request, 'username', 64)));
+        $user = strtolower(trim($this->field($request, 'username', 254)));
         if ($this->limiter->isLocked("admin-ip:$ip") || ($user !== '' && $this->limiter->isLocked("admin-user:$user"))) {
             $this->audit->event('admin_login_blocked', $user, $ip);
             return $this->view->render($response, 'admin_login', ['error' => self::MSG_LOCKED], 429);
@@ -74,6 +74,7 @@ final class AuthController extends AdminController
             'admin_ip' => $ip,
             'admin_login' => $now,
             'admin_seen' => $now,
+            'admin_stamp' => (string) $this->auth->stamp($user),
         ]);
         $this->audit->event('admin_login_ok', $user, $ip);
         return $this->redirect($response, '/admin');
@@ -108,6 +109,7 @@ final class AuthController extends AdminController
                 return $this->page($response, 'admin_password', 'password', ['error' => $error], 422);
             }
             $this->auth->setPassword($admin, $new);
+            $this->session->set('admin_stamp', (string) $this->auth->stamp($admin)); // this session stays, others end
             $this->audit->event('admin_password_changed', $admin, $this->remote($request), ['by' => $admin]);
             $this->flash('Пароль змінено.');
             return $this->redirect($response, '/admin');

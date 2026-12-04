@@ -123,6 +123,17 @@ final class SshClient implements RouterOsClient
         return AddressLists::build($entries, $refs);
     }
 
+    public function vpnCredentials(): array
+    {
+        $out = $this->exec(VpnCredentials::SSH_SCRIPT);
+        $creds = VpnCredentials::parseSsh($out);
+        if ($creds === null) {
+            // the output is not quoted: it may hold passwords
+            throw new RouterOsException("{$this->name}: SSH: unexpected answer to the PPP secrets script (" . strlen($out) . ' bytes)');
+        }
+        return $creds;
+    }
+
     public function close(): void
     {
         $this->session?->disconnect();

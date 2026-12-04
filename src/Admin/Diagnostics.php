@@ -104,6 +104,32 @@ class Diagnostics
         return ['lists' => $lists, 'errors' => $errors, 'routers' => $ok];
     }
 
+    /**
+     * PPP → Secret accounts and L2TP server settings of every active router, for the panel
+     * page «Облікові записи VPN». Nothing is stored or logged here.
+     *
+     * @return array{routers: array<string, array{secrets: list<array{name: string, password: ?string, profile: string, service: string, disabled: bool}>, l2tp: array{enabled: bool, useIpsec: string, secret: ?string, auth: string}|null}>, errors: list<Check>}
+     */
+    public function vpnCredentials(): array
+    {
+        $routers = [];
+        $errors = [];
+        foreach (RouterOsFactory::fromConfig($this->cfg) as $router) {
+            try {
+                $routers[$router->name()] = $router->vpnCredentials();
+            } catch (\Throwable $e) {
+                $msg = $e->getMessage();
+                $prefix = $router->name() . ': ';
+                $errors[] = ['name' => $router->name(), 'ok' => false, 'message' => str_starts_with($msg, $prefix) ? substr($msg, strlen($prefix)) : $msg];
+            } finally {
+                if ($router instanceof SshClient) {
+                    $router->close();
+                }
+            }
+        }
+        return ['routers' => $routers, 'errors' => $errors];
+    }
+
     /** @return Check */
     public function ldap(string $username, #[\SensitiveParameter] string $password): array
     {

@@ -13,5 +13,5 @@ namespace VpnGw;
  */
 final class Version
 {
-    public const CURRENT = '0.10.9';
+    public const CURRENT = '1.0.1';
 }

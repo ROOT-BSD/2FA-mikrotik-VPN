@@ -84,6 +84,17 @@ final class ApiSslClientV6 implements RouterOsClient
         return AddressLists::build($entries, $refs);
     }
 
+    public function vpnCredentials(): array
+    {
+        $secrets = VpnCredentials::secrets($this->run(self::query('/ppp/secret/print')));
+        try {
+            $l2tp = VpnCredentials::l2tp($this->run(self::query('/interface/l2tp-server/server/print')));
+        } catch (RouterOsException) {
+            $l2tp = null;
+        }
+        return ['secrets' => $secrets, 'l2tp' => $l2tp];
+    }
+
     /** @return array<int|string, mixed> parsed response rows */
     private function run(Query $query): array
     {

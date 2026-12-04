@@ -31,6 +31,7 @@ final class App
         $enroll = $c->enrollController(...);
         $adminAuth = $c->adminAuthController(...);
         $authenticators = $c->authenticatorsController(...);
+        $admins = $c->adminsController(...);
         $dashboard = $c->dashboardController(...);
         $settings = $c->settingsController(...);
         $logs = $c->logsController(...);
@@ -51,10 +52,16 @@ final class App
         $app->post('/admin/lockouts/unlock', fn ($rq, $rs) => $dashboard()->unlock($rq, $rs));
         $app->get('/admin/authenticators', fn ($rq, $rs) => $authenticators()->show($rq, $rs));
         $app->post('/admin/authenticators/delete', fn ($rq, $rs) => $authenticators()->delete($rq, $rs));
+        $app->get('/admin/vpn-accounts', fn ($rq, $rs) => $authenticators()->vpn($rq, $rs));
+        $app->post('/admin/vpn-accounts', fn ($rq, $rs) => $authenticators()->vpnLoad($rq, $rs));
         $app->get('/admin/login', fn ($rq, $rs) => $adminAuth()->form($rq, $rs));
         $app->post('/admin/login', fn ($rq, $rs) => $adminAuth()->login($rq, $rs));
         $app->post('/admin/logout', fn ($rq, $rs) => $adminAuth()->logout($rq, $rs));
         $app->map(['GET', 'POST'], '/admin/password', fn ($rq, $rs) => $adminAuth()->password($rq, $rs));
+        $app->get('/admin/admins', fn ($rq, $rs) => $admins()->list($rq, $rs));
+        $app->post('/admin/admins/create', fn ($rq, $rs) => $admins()->create($rq, $rs));
+        $app->post('/admin/admins/delete', fn ($rq, $rs) => $admins()->delete($rq, $rs));
+        $app->map(['GET', 'POST'], '/admin/admins/{login:[a-z0-9][a-z0-9._+@-]{1,253}}/password', fn ($rq, $rs, array $a) => $admins()->password($rq, $rs, (string) $a['login']));
         $app->map(['GET', 'POST'], '/admin/routers/add', fn ($rq, $rs) => $settings()->router($rq, $rs, null));
         $app->map(['GET', 'POST'], '/admin/routers/edit/{name:[A-Za-z0-9_-]{1,32}}', fn ($rq, $rs, array $a) => $settings()->router($rq, $rs, (string) $a['name']));
         $app->map(['GET', 'POST'], '/admin/settings/{section:[a-z]+}', fn ($rq, $rs, array $a) => $settings()->handle($rq, $rs, (string) $a['section']));

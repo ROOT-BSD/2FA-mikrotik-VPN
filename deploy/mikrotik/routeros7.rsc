@@ -15,6 +15,8 @@
 # --- dedicated least-privilege account ---
 # "rest-api" policy: check it exists in your RouterOS 7 build (/user group print detail)
 /user group add name=vpn-portal policy=read,write,rest-api comment="VPN-GW portal"
+# Необов'язково — для сторінки панелі «Облікові записи VPN (PPP)» (паролі PPP → Secret і ключ L2TP IPsec):
+# /user group set vpn-portal policy=read,write,rest-api,sensitive
 /user add name=vpn_portal group=vpn-portal address=10.0.10.20/32 password="CHANGE-ME-32+-random-chars" comment="VPN-GW portal"
 
 # --- L2TP/IPsec: L2TP never without IPsec, MS-CHAPv2 only ---

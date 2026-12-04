@@ -354,18 +354,37 @@ final class Database
         ];
     }
 
-    /** @return list<array{username: string, created_at: string, last_login_at: string|null}> */
+    /** @return list<array{username: string, created_at: string, updated_at: string, last_login_at: string|null, last_login_ip: string|null, email: string|null}> */
     public function listAdmins(): array
     {
-        $st = $this->pdo->query('SELECT username, created_at, last_login_at FROM admins ORDER BY username');
+        $st = $this->pdo->query('SELECT a.username, a.created_at, a.updated_at, a.last_login_at, a.last_login_ip, e.email
+            FROM admins a LEFT JOIN admin_emails e ON e.username = a.username ORDER BY a.username');
         $out = [];
         foreach ($st === false ? [] : $st->fetchAll() as $r) {
             $out[] = [
-                'username' => (string) $r['username'], 'created_at' => (string) $r['created_at'],
+                'username' => (string) $r['username'], 'created_at' => (string) $r['created_at'], 'updated_at' => (string) $r['updated_at'],
                 'last_login_at' => $r['last_login_at'] === null ? null : (string) $r['last_login_at'],
+                'last_login_ip' => $r['last_login_ip'] === null ? null : (string) $r['last_login_ip'],
+                'email' => $r['email'] === null ? null : (string) $r['email'],
             ];
         }
         return $out;
+    }
+
+    public function adminEmail(string $username): ?string
+    {
+        $st = $this->pdo->prepare('SELECT email FROM admin_emails WHERE username = ?');
+        $st->execute([$username]);
+        $v = $st->fetchColumn();
+        return is_string($v) ? $v : null;
+    }
+
+    public function setAdminEmail(string $username, string $email, string $at): void
+    {
+        $this->pdo->prepare(
+            'INSERT INTO admin_emails (username, email, updated_at) VALUES (?, ?, ?)
+             ON CONFLICT(username) DO UPDATE SET email = excluded.email, updated_at = excluded.updated_at'
+        )->execute([$username, $email, $at]);
     }
 
     public function upsertAdmin(string $username, string $hash, string $at): void
@@ -378,6 +397,7 @@ final class Database
 
     public function deleteAdmin(string $username): bool
     {
+        $this->pdo->prepare('DELETE FROM admin_emails WHERE username = ?')->execute([$username]);
         $st = $this->pdo->prepare('DELETE FROM admins WHERE username = ?');
         $st->execute([$username]);
         return $st->rowCount() > 0;

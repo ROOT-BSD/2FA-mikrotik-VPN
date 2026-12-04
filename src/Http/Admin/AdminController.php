@@ -24,6 +24,9 @@ abstract class AdminController extends Controller
     public const IDLE_SECONDS = 1800;
     public const MAX_SECONDS = 28800;
 
+    /** (login) => stamp of the account (changes with its password), null — no such account. */
+    private ?\Closure $accountStamp = null;
+
     public function __construct(
         Config $cfg,
         Session $session,
@@ -32,6 +35,18 @@ abstract class AdminController extends Controller
         protected readonly AuditLogger $audit,
     ) {
         parent::__construct($cfg, $session, $view, $clock);
+    }
+
+    /**
+     * Ends sessions of an administrator whose account was deleted or whose password was
+     * changed (by them elsewhere or by another administrator) — checked on every request.
+     *
+     * @param \Closure(string): ?string $stamp
+     */
+    public function withAccountCheck(\Closure $stamp): static
+    {
+        $this->accountStamp = $stamp;
+        return $this;
     }
 
     /** Logged-in administrator, or null (also ends an expired session). */
@@ -45,8 +60,17 @@ abstract class AdminController extends Controller
         $valid = hash_equals((string) $this->session->str('admin_ip'), $this->remote($request))
             && $now - $this->session->int('admin_seen') <= self::IDLE_SECONDS
             && $now - $this->session->int('admin_login') <= self::MAX_SECONDS;
+        if ($valid && $this->accountStamp !== null) {
+            $stamp = ($this->accountStamp)($user);
+            $had = $this->session->str('admin_stamp');
+            if ($had === null && $stamp !== null) {
+                $this->session->set('admin_stamp', $stamp); // session from before 0.12: adopt the current stamp
+                $had = $stamp;
+            }
+            $valid = $stamp !== null && hash_equals($had, $stamp);
+        }
         if (!$valid) {
-            $this->session->remove('admin_user', 'admin_ip', 'admin_seen', 'admin_login');
+            $this->session->remove('admin_user', 'admin_ip', 'admin_seen', 'admin_login', 'admin_stamp');
             return null;
         }
         $this->session->set('admin_seen', $now);

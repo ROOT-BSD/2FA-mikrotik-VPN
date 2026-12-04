@@ -13,7 +13,11 @@ use VpnGw\Storage\Database;
  */
 final class AdminAuth
 {
-    public const MIN_PASSWORD = 12;
+    public const MIN_PASSWORD = 10;
+
+    /** Login: a short name or an e-mail address (stored lower-case). */
+    private const NAME_RE = '/^[a-z0-9][a-z0-9._-]{1,31}$/D';
+    private const EMAIL_RE = '/^[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)+$/D';
 
     /** Hash of a random string: verified when the login does not exist, so timing does not reveal it. */
     private const DUMMY_HASH = '$argon2id$v=19$m=65536,t=4,p=1$RTk1WkliQ2ovbkRLWmNNNg$yyUg3052xq6yTEELmDd0zllD6XWVDE/+ukdGomF4rEA';
@@ -26,7 +30,13 @@ final class AdminAuth
 
     public static function isValidUsername(string $username): bool
     {
-        return preg_match('/^[a-z0-9][a-z0-9._-]{1,31}$/', $username) === 1;
+        return preg_match(self::NAME_RE, $username) === 1 || self::isEmail($username);
+    }
+
+    /** An e-mail address usable as a login or as an administrator's address. */
+    public static function isEmail(string $value): bool
+    {
+        return strlen($value) <= 254 && preg_match(self::EMAIL_RE, $value) === 1;
     }
 
     public static function hash(#[\SensitiveParameter] string $password): string
@@ -45,7 +55,8 @@ final class AdminAuth
         if (strlen($password) > 256) {
             return 'Пароль задовгий (максимум 256 байт).';
         }
-        if (stripos($password, $username) !== false) {
+        $name = str_contains($username, '@') ? substr($username, 0, (int) strpos($username, '@')) : $username;
+        if (stripos($password, $username) !== false || (strlen($name) >= 3 && stripos($password, $name) !== false)) {
             return 'Пароль не може містити логін.';
         }
         if (count(array_unique(mb_str_split($password))) < 5) {
@@ -74,6 +85,16 @@ final class AdminAuth
         return true;
     }
 
+    /**
+     * Changes whenever the account's password changes; null — no such account. Kept in the
+     * session at login, so deleting an account or resetting its password ends its sessions.
+     */
+    public function stamp(string $username): ?string
+    {
+        $row = $this->db->findAdmin($username);
+        return $row === null ? null : hash('sha256', $row['password_hash']);
+    }
+
     public function exists(string $username): bool
     {
         return $this->db->findAdmin($username) !== null;
@@ -90,6 +111,18 @@ final class AdminAuth
             throw new \InvalidArgumentException($problem);
         }
         $this->db->upsertAdmin($username, self::hash($password), $this->now());
+        if (self::isEmail($username) && $this->db->adminEmail($username) === null) {
+            $this->db->setAdminEmail($username, $username, $this->now()); // the login is the address
+        }
+    }
+
+    /** Remembers the administrator's e-mail address. */
+    public function setEmail(string $username, string $email): void
+    {
+        if (!self::isEmail($email)) {
+            throw new \InvalidArgumentException('Invalid e-mail address');
+        }
+        $this->db->setAdminEmail($username, $email, $this->now());
     }
 
     public function recordLogin(string $username, string $ip): void

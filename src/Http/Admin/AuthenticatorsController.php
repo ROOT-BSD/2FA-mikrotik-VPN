@@ -7,6 +7,8 @@ namespace VpnGw\Http\Admin;
 use Psr\Clock\ClockInterface;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
+use VpnGw\Admin\Diagnostics;
+use VpnGw\Admin\VpnAccounts;
 use VpnGw\Auth\LdapAuthenticator;
 use VpnGw\Config;
 use VpnGw\Http\Session;
@@ -28,6 +30,7 @@ final class AuthenticatorsController extends AdminController
         ClockInterface $clock,
         AuditLogger $audit,
         private readonly Database $db,
+        private readonly ?Diagnostics $diagnostics = null,
     ) {
         parent::__construct($cfg, $session, $view, $clock, $audit);
     }
@@ -68,6 +71,43 @@ final class AuthenticatorsController extends AdminController
             $this->audit->event('admin_totp_reset', $admin, $this->remote($request), ['target' => $user]);
             $this->flash("Автентифікатор користувача {$user} видалено. Щоб підключатися до VPN, він має зареєструватися знову з внутрішньої мережі.");
             return $this->redirect($response, '/admin/authenticators');
+        });
+    }
+
+    /**
+     * «Облікові записи VPN»: registered authenticators next to PPP → Secret accounts of the
+     * routers, with passwords and the L2TP IPsec pre-shared key. The GET page only explains;
+     * the routers are read on «Отримати з MikroTik» (POST + CSRF), the result is rendered
+     * straight into that response (Cache-Control: no-store) and kept nowhere. The audit log
+     * gets the fact of viewing, never a password.
+     */
+    public function vpn(Request $request, Response $response): Response
+    {
+        return $this->guarded($request, $response, fn (): Response => $this->page($response, 'admin_vpn_accounts', 'vpn_accounts', [
+            'loaded' => false, 'users' => [], 'l2tp' => [], 'errors' => [], 'emails' => [], 'routers' => [],
+        ]));
+    }
+
+    public function vpnLoad(Request $request, Response $response): Response
+    {
+        return $this->guarded($request, $response, function (string $admin) use ($request, $response): Response {
+            $found = $this->diagnostics?->vpnCredentials() ?? ['routers' => [], 'errors' => []];
+            $users = array_column($this->db->listTotp(), 'username');
+            $secrets = array_map(static fn (array $c): array => $c['secrets'], $found['routers']);
+            $m = VpnAccounts::match($users, $secrets);
+            $this->audit->event('admin_ppp_view', $admin, $this->remote($request), [
+                'routers' => implode(',', array_keys($found['routers'])),
+                'accounts' => array_sum(array_map('count', $secrets)),
+                'errors' => count($found['errors']),
+            ]);
+            return $this->page($response, 'admin_vpn_accounts', 'vpn_accounts', [
+                'loaded' => true,
+                'users' => $m['users'],
+                'l2tp' => array_map(static fn (array $c): ?array => $c['l2tp'], $found['routers']),
+                'errors' => $found['errors'],
+                'emails' => $this->db->userEmails(),
+                'routers' => array_keys($found['routers']),
+            ]);
         });
     }
 }

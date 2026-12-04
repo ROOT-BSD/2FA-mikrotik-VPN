@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * Administrators of the web panel (<APP_BASE_PATH>/admin). Run as the application user:
  *   sudo -u vpngw php bin/admin.php list
- *   sudo -u vpngw php bin/admin.php create <login>     # asks for the password (twice)
+ *   sudo -u vpngw php bin/admin.php create <login>     # asks for the password (twice); an e-mail login is also kept as the e-mail
  *   sudo -u vpngw php bin/admin.php passwd <login>     # new password for an existing login
  *   sudo -u vpngw php bin/admin.php delete <login>
  * Options: --random   generate a password and print it (no prompt)
@@ -55,13 +55,13 @@ $obtain = static function () use ($flags, $readPassword, $login): array {
 switch ($cmd) {
     case 'list':
         foreach ($c->db()->listAdmins() as $a) {
-            fwrite(STDOUT, sprintf("%-20s створено %s, останній вхід %s\n", $a['username'], $a['created_at'], $a['last_login_at'] ?? '—'));
+            fwrite(STDOUT, sprintf("%-32s %-32s створено %s, останній вхід %s\n", $a['username'], $a['email'] ?? '—', $a['created_at'], $a['last_login_at'] ?? '—'));
         }
         break;
     case 'create':
     case 'passwd':
         if (!AdminAuth::isValidUsername($login)) {
-            fwrite(STDERR, "Логін: 2–32 символи a-z 0-9 . _ -\n");
+            fwrite(STDERR, "Логін: 2–32 символи a-z 0-9 . _ - або адреса e-mail\n");
             exit(2);
         }
         if ($cmd === 'create' && $auth->exists($login)) {

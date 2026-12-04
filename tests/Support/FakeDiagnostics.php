@@ -35,6 +35,23 @@ final class FakeDiagnostics extends Diagnostics
         ];
     }
 
+    public function vpnCredentials(): array
+    {
+        $this->calls[] = 'vpn';
+        return [
+            'routers' => ['core' => [
+                'secrets' => [
+                    ['name' => 'Ivanenko', 'password' => 'Pa ss<1>', 'profile' => 'vpn', 'service' => 'l2tp', 'disabled' => false],
+                    ['name' => 'o.petrenko', 'password' => 'P2', 'profile' => 'vpn', 'service' => 'l2tp', 'disabled' => false],
+                    ['name' => 'guest_old', 'password' => 'G3', 'profile' => 'default', 'service' => 'any', 'disabled' => true],
+                    ['name' => 'nopass', 'password' => null, 'profile' => 'vpn', 'service' => 'l2tp', 'disabled' => false],
+                ],
+                'l2tp' => ['enabled' => true, 'useIpsec' => 'required', 'secret' => 'Shared-IPsec-Key', 'auth' => 'mschap2'],
+            ]],
+            'errors' => [['name' => 'branch', 'ok' => false, 'message' => 'Connection timed out']],
+        ];
+    }
+
     public function ldap(string $username, string $password): array
     {
         $this->calls[] = "ldap:$username";
