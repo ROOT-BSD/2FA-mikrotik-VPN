@@ -51,6 +51,27 @@ final class Notifier
         return $url === '' ? '' : "Адреса порталу VPN-GW: {$url}\nЗбережіть адресу в закладках і не пересилайте стороннім.\n\n";
     }
 
+    /**
+     * The administrators' digest: one message per recipient, the report as an Excel file.
+     *
+     * @param list<string> $to
+     * @return int messages the server accepted
+     */
+    public function digest(array $to, string $subject, string $body, string $xlsx, string $fileName): int
+    {
+        $sent = 0;
+        foreach ($to as $addr) {
+            $error = $this->enabled() ? $this->deliver($addr, $subject, $body, [], [$fileName => $xlsx]) : 'mail is off';
+            if ($error === null) {
+                $sent++;
+                $this->audit->event('mail_sent', null, null, ['subject' => 'digest', 'to' => $addr]);
+            } else {
+                $this->audit->event('mail_error', null, null, ['subject' => 'digest', 'to' => $addr, 'error' => $error]);
+            }
+        }
+        return $sent;
+    }
+
     public function enabled(): bool
     {
         return $this->cfg->get('SMTP_HOST') !== '' && $this->cfg->get('SMTP_FROM') !== '';
@@ -103,10 +124,11 @@ final class Notifier
     }
 
     /**
-     * @param array<string, string> $attachments path => file name
+     * @param array<string, string> $attachments path => file name (PDF)
+     * @param array<string, string> $xlsx file name => contents (Excel)
      * @return string|null error message, null when the message was accepted by the server
      */
-    private function deliver(string $to, string $subject, string $body, array $attachments = []): ?string
+    private function deliver(string $to, string $subject, string $body, array $attachments = [], array $xlsx = []): ?string
     {
         $mail = new PHPMailer(true);
         try {
@@ -134,6 +156,9 @@ final class Notifier
             $mail->isHTML(false);
             foreach ($attachments as $path => $name) {
                 $mail->addAttachment($path, $name, PHPMailer::ENCODING_BASE64, 'application/pdf');
+            }
+            foreach ($xlsx as $name => $bytes) {
+                $mail->addStringAttachment($bytes, $name, PHPMailer::ENCODING_BASE64, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
             }
             if ($this->transport !== null) {
                 ($this->transport)($mail);

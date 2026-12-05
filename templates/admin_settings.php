@@ -171,7 +171,7 @@ $srcLabel = ['panel' => 'змінено в панелі', 'env' => 'з .env', 'd
 <?php elseif ($f['type'] === 'select'): ?>
         <select id="<?= $e($id) ?>" name="<?= $e($k) ?>" class="form-select form-card-md">
 <?php foreach ($f['options'] ?? [] as $ov => $ol): ?>
-            <option value="<?= $e($ov) ?>"<?= $values[$k] === $ov ? ' selected' : '' ?>><?= $e($ol) ?></option>
+            <option value="<?= $e($ov) ?>"<?= $values[$k] === (string) $ov ? ' selected' : '' ?>><?= $e($ol) ?></option>
 <?php endforeach ?>
         </select>
 <?php elseif ($f['type'] === 'categories'): $picked = array_map('trim', explode(',', $values[$k])); ?>
@@ -255,4 +255,17 @@ $srcLabel = ['panel' => 'змінено в панелі', 'env' => 'з .env', 'd
         </form>
     </div>
 </div>
+<?php if (($digestInfo ?? null) !== null): ?>
+<div class="card mb-4 digest-now">
+    <div class="card-header">Дайджест зараз</div>
+    <div class="card-body">
+        <p class="small text-muted mb-2">Отримувачі: <?= $digestInfo['recipients'] === [] ? '<span class="text-danger">немає — вкажіть e-mail адміністраторам або додаткові адреси</span>' : $e(implode(', ', $digestInfo['recipients'])) ?>.
+        Період: <?= $e(date('d.m.Y', (int) strtotime($digestInfo['next']['from']))) ?><?= $digestInfo['next']['from'] === $digestInfo['next']['to'] ? '' : ' – ' . $e(date('d.m.Y', (int) strtotime($digestInfo['next']['to']))) ?> (за збереженим розкладом; якщо дайджест вимкнено — останні 7 днів).</p>
+        <form method="post" action="<?= $e($action) ?>">
+            <input type="hidden" name="csrf" value="<?= $e($csrf) ?>">
+            <button type="submit" name="action" value="digest_now" class="btn btn-outline-primary btn-sm"<?= $digestInfo['recipients'] === [] ? ' disabled' : '' ?>>Надіслати дайджест зараз</button>
+        </form>
+    </div>
+</div>
+<?php endif ?>
 <?php endif ?>

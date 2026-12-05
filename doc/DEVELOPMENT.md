@@ -1,6 +1,6 @@
 # VPN-GW: посібник розробника
 
-**Версія документа 5.0 · 21.11.2026 · відповідає коду VPN-GW 1.0.1** · Супровідні документи: `INSTALL_GUIDE.md` (встановлення), `ADMIN_GUIDE.md` (панель адміністратора), `USER_GUIDE.md` (для співробітників), `VPN-GW_Як_це_працює.docx` (огляд), `CHANGELOG.md`
+**Версія документа 5.0 · 21.11.2026 · відповідає коду VPN-GW 1.1.1** · Супровідні документи: `INSTALL_GUIDE.md` (встановлення), `ADMIN_GUIDE.md` (панель адміністратора), `USER_GUIDE.md` (для співробітників), `VPN-GW_Як_це_працює.docx` (огляд), `CHANGELOG.md`
 
 Документ описує архітектуру і внутрішню будову реалізованого порталу: де що лежить, як працює кожен модуль, які рішення безпеки закладено і як вносити зміни. Код — у репозиторії; тут лише ключові фрагменти.
 
@@ -155,6 +155,8 @@ Webroot — лише `public/`. `src/`, `.env`, `vendor/`, `/var/lib/vpn-gw` з�
 | GET/POST | `/admin/settings/{mikrotik,mail,ad,logs,backup}` | Admin\Settings | `action=save` / `test` / `reset:KEY`; для mikrotik ще `lists`, `delete_router` і `toggle_router` (+ `router=<назва>`; окремі форми `#router-delete`, `#router-toggle`, кнопки прив'язані атрибутом `form`) |
 | GET | `/admin/logs` | Admin\Logs | перегляд журналу (`file` — назва файлу або `*` — усі файли, `q`, `level`, `category`) |
 | GET | `/admin/logs/download` | Admin\Logs | завантаження файлу журналу (`file` — назва зі списку) |
+| GET | `/admin/reports` | Admin\Reports | «Звіти» за період (`preset` = today/yesterday/7d/30d/month/prev_month або `from`, `to` у форматі Y-m-d) — `Admin\ActivityReport` |
+| GET | `/admin/reports/xlsx` | Admin\Reports | той самий звіт у Excel (`Admin\ReportExport::xlsx`, власний `Admin\Xlsx` без php-zip), подія `admin_report_export` |
 | GET/POST | `/admin/backups`, GET `/admin/backups/{файл}` | Admin\Maintenance | список, «створити зараз», завантаження |
 | GET/POST | `/admin/update`, GET `/admin/jobs/{id}` | Admin\Maintenance | завантаження релізу, стан завдання |
 | GET/POST | `/admin/password` | Admin\Auth | зміна власного пароля |
@@ -417,3 +419,11 @@ composer install && composer test && composer stan && composer audit
 ### Сесії адміністраторів
 
 `AdminController::withAccountCheck()` (підключає `Container`) на кожному запиті порівнює `admin_stamp` у сесії з `AdminAuth::stamp()` — SHA-256 від хешу пароля облікового запису. Видалення облікового запису або зміна його пароля змінює (прибирає) відбиток, і сесія завершується. Після зміни власного пароля `AuthController::password()` оновлює відбиток у поточній сесії. Сесія без відбитка (до 0.12) приймає поточний.
+
+### Звіти і дайджест (1.1)
+
+- `Admin\LogReader::scan()` читає всі файли журналу (`.gz` — до 64 МБ розпакованих), пропускаючи файли, востаннє змінені до початку періоду.
+- `Admin\ActivityReport::build()` рахує успішні входи (`mfa_ok`), невдалі спроби (`login_fail`, `mfa_fail`, `enroll_fail`, `login_blocked`, `email_otp_limited`), блокування (`lockout`) за користувачами (логіни в нижньому регістрі), IP-адресами, днями і типами/причинами.
+- `Admin\Xlsx` — мінімальний запис .xlsx (inline strings, жирний заголовок, закріплений рядок, автофільтр); ZIP пишеться вручну (deflate через zlib), без розширення php-zip.
+- `Admin\Digest`: `latest()` — останній період, для якого настав час надсилання (daily: попередній день; weekly: 7 днів до останнього `DIGEST_WEEKDAY`); `due()` порівнює його з `meta.digest_last` (таблиця `meta`, міграція 005); `run()` надсилає лист кожному отримувачу (`Notifier::digest`, вкладення Excel) і записує період. `bin/digest.php` запускається тим самим щогодинним `vpn-gw-cleanup.service` (другий `ExecStart`, помилка не валить очищення).
+- CLI-скрипти (`bin/bootstrap.php`, `bin/agent.php`) задають часовий пояс `Europe/Kyiv`, якщо в php-cli його не вказано, — як у пулі php-fpm.

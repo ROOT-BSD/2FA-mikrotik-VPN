@@ -41,6 +41,10 @@ final class Config
         'IT_CONTACT' => 'ІТ-служба',
         'USER_GUIDE_PDF' => '',
         'PORTAL_EXTERNAL_URL' => '',
+        'DIGEST_SCHEDULE' => 'off',
+        'DIGEST_HOUR' => '7',
+        'DIGEST_WEEKDAY' => '1',
+        'DIGEST_RECIPIENTS' => '',
         'RATE_LOGIN_IP' => '5/900',
         'RATE_LOGIN_USER' => '3/900',
         'RATE_MFA_ATTEMPTS' => '3',
@@ -302,6 +306,16 @@ final class Config
         $this->intRange('LOG_RETENTION_DAYS', 1, 3650);
         $this->intRange('BACKUP_HOUR', 0, 23);
         $this->intRange('BACKUP_KEEP', 1, 365);
+        if (!in_array($this->v['DIGEST_SCHEDULE'], ['off', 'daily', 'weekly'], true)) {
+            throw new ConfigException('DIGEST_SCHEDULE must be off, daily or weekly');
+        }
+        $this->intRange('DIGEST_HOUR', 0, 23);
+        $this->intRange('DIGEST_WEEKDAY', 1, 7);
+        foreach (preg_split('/[\s,;]+/', trim($this->v['DIGEST_RECIPIENTS'])) ?: [] as $m) {
+            if ($m !== '' && filter_var($m, FILTER_VALIDATE_EMAIL) === false) {
+                throw new ConfigException("DIGEST_RECIPIENTS: not an e-mail address: $m");
+            }
+        }
         $pass = $this->v['BACKUP_PASSPHRASE'];
         if ($pass !== '' && mb_strlen($pass) < 12) {
             throw new ConfigException('BACKUP_PASSPHRASE must be at least 12 characters');

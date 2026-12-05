@@ -77,3 +77,9 @@ details.secret code { font-size: .95em; white-space: pre; }
   body.admin .navbar .navbar-brand { margin-right: .5rem; }
   body.admin .navbar .navbar-nav .nav-link { padding-left: .4rem; padding-right: .4rem; font-size: .97rem; }
 }
+
+/* «Звіти»: per-day bars (SVG, no inline styles: CSP style-src 'self') */
+svg.report-bar { display: block; }
+svg.report-bar rect.ok { fill: #75b798; }
+svg.report-bar rect.bad { fill: #ea868f; }
+.report-tiles h3 { font-weight: 600; }

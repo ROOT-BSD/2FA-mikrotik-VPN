@@ -22,6 +22,10 @@ if (posix_getuid() !== 0) {
 }
 require dirname(__DIR__) . '/vendor/autoload.php';
 umask(0077);
+// local time like the web part (php-cli has no time zone set): BACKUP_HOUR, job and backup names
+if ((string) ini_get('date.timezone') === '') {
+    date_default_timezone_set('Europe/Kyiv');
+}
 
 // An update replaces the code on disk while this process runs: load every class now.
 foreach ([Agent::class, VpnGw\Agent\BackupArchive::class, VpnGw\Agent\Proc::class, VpnGw\Agent\ReleaseInspector::class, VpnGw\Admin\Jobs::class] as $class) {

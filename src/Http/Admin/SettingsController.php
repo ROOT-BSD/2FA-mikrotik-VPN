@@ -8,6 +8,7 @@ use Psr\Clock\ClockInterface;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use VpnGw\Admin\Diagnostics;
+use VpnGw\Admin\Digest;
 use VpnGw\Config;
 use VpnGw\ConfigException;
 use VpnGw\Http\Session;
@@ -33,6 +34,7 @@ final class SettingsController extends AdminController
         AuditLogger $audit,
         private readonly SettingsStore $store,
         private readonly Diagnostics $diagnostics,
+        private readonly ?Digest $digest = null,
     ) {
         parent::__construct($cfg, $session, $view, $clock, $audit);
     }
@@ -53,6 +55,9 @@ final class SettingsController extends AdminController
             }
             if ($action === 'test') {
                 return $this->test($request, $response, $section, $admin);
+            }
+            if ($action === 'digest_now' && $section === 'mail' && $this->digest !== null) {
+                return $this->digestNow($response, $admin);
             }
             if ($action === 'lists' && $section === 'mikrotik') {
                 return $this->lists($request, $response, $admin);
@@ -83,7 +88,7 @@ final class SettingsController extends AdminController
     }
 
     /**
-     * @param list<array{key: string, label: string, type: string, help?: string, options?: array<string, string>}> $fields
+     * @param list<array{key: string, label: string, type: string, help?: string, options?: array<int|string, string>}> $fields
      */
     private function save(Request $request, Response $response, string $section, array $fields, string $admin): Response
     {
@@ -98,6 +103,9 @@ final class SettingsController extends AdminController
                 }
                 if (($f['hidden'] ?? false) && !array_key_exists($key, $body) && !array_key_exists($key . '__clear', $body)) {
                     continue; // not on the page: keep
+                }
+                if (str_starts_with($key, 'DIGEST_') && !array_key_exists($key, $body)) {
+                    continue; // a form from before 1.1 (no digest card): keep
                 }
                 $value = $this->readField($body, $f);
                 if ($value === null) {
@@ -402,7 +410,7 @@ final class SettingsController extends AdminController
      * Value of one form field as a config string; null = keep the stored secret.
      *
      * @param array<string, mixed> $body
-     * @param array{key: string, label: string, type: string, help?: string, options?: array<string, string>} $f
+     * @param array{key: string, label: string, type: string, help?: string, options?: array<int|string, string>} $f
      */
     private function readField(array $body, array $f): ?string
     {
@@ -682,6 +690,22 @@ final class SettingsController extends AdminController
         return $msg;
     }
 
+    /** «Надіслати дайджест зараз»: the latest scheduled period (or the past 7 days), now. */
+    private function digestNow(Response $response, string $admin): Response
+    {
+        $digest = $this->digest ?? throw new \LogicException('no digest');
+        $r = $digest->run($digest->manualPeriod(), $admin);
+        $p = $r['period'] ?? ['from' => '', 'to' => ''];
+        $period = date('d.m.Y', (int) strtotime($p['from'])) . ($p['from'] === $p['to'] ? '' : ' – ' . date('d.m.Y', (int) strtotime($p['to'])));
+        match ($r['status']) {
+            'sent' => $this->flash("Дайджест за {$period} надіслано: {$r['sent']} з {$r['recipients']} отримувачів."),
+            'no_recipients' => $this->flash('Немає отримувачів: вкажіть e-mail адміністраторам («Адміністратори») або «Додаткові отримувачі».', 'warning'),
+            'mail_off' => $this->flash('Пошту вимкнено: задайте SMTP-сервер.', 'warning'),
+            default => $this->flash("Дайджест за {$period} не надіслано — помилка SMTP (див. «Журнали», подія mail_error).", 'error'),
+        };
+        return $this->redirect($response, '/admin/settings/mail');
+    }
+
     /** @param array<string, mixed> $vars */
     private function render(Response $response, string $section, array $vars = [], int $status = 200): Response
     {
@@ -713,6 +737,8 @@ final class SettingsController extends AdminController
             'hostKeys' => $this->cfg->sshHostKeys(),
             'ownPasswords' => $this->cfg->routersWithOwnPassword(),
             'commonUsers' => ['api' => $this->cfg->get('MT_USER'), 'ssh' => $this->cfg->get('MT_SSH_USER')],
+            'digestInfo' => $section === 'mail' && $this->digest !== null
+                ? ['recipients' => $this->digest->recipients(), 'next' => $this->digest->manualPeriod()] : null,
         ], $status);
     }
 }

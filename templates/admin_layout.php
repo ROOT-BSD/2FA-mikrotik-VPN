@@ -21,7 +21,7 @@ $items = [
     'mikrotik' => ['/admin/settings/mikrotik', 'MikroTik', ['mikrotik']],
     'mail' => ['/admin/settings/mail', 'Пошта', ['mail']],
     'ad' => ['/admin/settings/ad', 'Active Directory', ['ad']],
-    'logs' => ['/admin/logs', 'Журнали', ['logs', 'logs_settings']],
+    'logs' => ['/admin/logs', 'Журнали', ['logs', 'reports', 'logs_settings']],
     'backups' => ['/admin/backups', 'Резервні копії', ['backups', 'backup']],
     'update' => ['/admin/update', 'Оновлення', ['update']],
     'admins' => ['/admin/admins', 'Адміністратори', ['admins', 'password']],
@@ -29,7 +29,7 @@ $items = [
 $tabs = [
     'admins' => [['admins', '/admin/admins', 'Адміністратори'], ['password', '/admin/password', 'Мій пароль']],
     'authenticators' => [['authenticators', '/admin/authenticators', 'Зареєстровані автентифікатори'], ['vpn_accounts', '/admin/vpn-accounts', 'Облікові записи VPN (PPP)']],
-    'logs' => [['logs', '/admin/logs', 'Журнал аудиту'], ['logs_settings', '/admin/settings/logs', 'Налаштування журналів']],
+    'logs' => [['logs', '/admin/logs', 'Журнал аудиту'], ['reports', '/admin/reports', 'Звіти'], ['logs_settings', '/admin/settings/logs', 'Налаштування журналів']],
     'backups' => [['backups', '/admin/backups', 'Резервні копії'], ['backup', '/admin/settings/backup', 'Розклад і пароль']],
 ];
 $group = null;

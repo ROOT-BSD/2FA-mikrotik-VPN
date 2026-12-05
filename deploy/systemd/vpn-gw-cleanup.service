@@ -1,11 +1,13 @@
 [Unit]
-Description=VPN-GW: remove stale rate-limit events and expired lockouts
+Description=VPN-GW: remove stale rate-limit events and expired lockouts; send the digest when due
 
 [Service]
 Type=oneshot
 User=vpngw
 Group=vpngw
 ExecStart=/usr/bin/php /srv/vpn-gw/bin/cleanup.php
+# administrators' digest when due («Пошта» → «Дайджест»); a failure does not fail the cleanup
+ExecStart=-/usr/bin/php /srv/vpn-gw/bin/digest.php
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/vpn-gw

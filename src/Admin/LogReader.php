@@ -117,6 +117,49 @@ final class LogReader
     }
 
     /**
+     * Every record of every log file (oldest file first, records in file order) — for reports.
+     * Files last written before $since are skipped. A .gz file is read up to GZ_MAX_BYTES.
+     * $fn gets [time 'Y-m-d H:i:s' in the server time zone, event, user, ip, context].
+     *
+     * @param \Closure(string, string, string, string, array<string, mixed>): void $fn
+     */
+    public function scan(\Closure $fn, ?int $since = null): void
+    {
+        $dir = dirname($this->path);
+        foreach (array_reverse($this->files()) as $f) {
+            if ($since !== null && $f['mtime'] < $since) {
+                continue;
+            }
+            $path = $dir . '/' . $f['name'];
+            $h = $f['gz'] ? gzopen($path, 'rb') : fopen($path, 'rb');
+            if ($h === false) {
+                continue;
+            }
+            $read = 0;
+            while (($line = $f['gz'] ? gzgets($h, 1_048_576) : fgets($h, 1_048_576)) !== false) {
+                $read += strlen($line);
+                if ($f['gz'] && $read > self::GZ_MAX_BYTES) {
+                    break;
+                }
+                $d = json_decode($line, true);
+                if (!is_array($d) || !is_array($d['context'] ?? null) || !is_string($d['datetime'] ?? null)) {
+                    continue;
+                }
+                $ts = strtotime($d['datetime']);
+                if ($ts === false) {
+                    continue;
+                }
+                /** @var array<string, mixed> $ctx */
+                $ctx = $d['context'];
+                $event = is_string($ctx['event'] ?? null) ? $ctx['event'] : (is_string($d['message'] ?? null) ? $d['message'] : '');
+                $fn(date('Y-m-d H:i:s', $ts), $event, is_string($ctx['user'] ?? null) ? $ctx['user'] : '',
+                    is_string($ctx['ip'] ?? null) ? $ctx['ip'] : '', $ctx);
+            }
+            $f['gz'] ? gzclose($h) : fclose($h);
+        }
+    }
+
+    /**
      * The last $maxBytes of a plain file, split into lines (a cut first line is dropped).
      *
      * @return list<string>

@@ -32,6 +32,7 @@ final class App
         $adminAuth = $c->adminAuthController(...);
         $authenticators = $c->authenticatorsController(...);
         $admins = $c->adminsController(...);
+        $reports = $c->reportsController(...);
         $dashboard = $c->dashboardController(...);
         $settings = $c->settingsController(...);
         $logs = $c->logsController(...);
@@ -67,6 +68,8 @@ final class App
         $app->map(['GET', 'POST'], '/admin/settings/{section:[a-z]+}', fn ($rq, $rs, array $a) => $settings()->handle($rq, $rs, (string) $a['section']));
         $app->get('/admin/logs', fn ($rq, $rs) => $logs()->show($rq, $rs));
         $app->get('/admin/logs/download', fn ($rq, $rs) => $logs()->download($rq, $rs));
+        $app->get('/admin/reports', fn ($rq, $rs) => $reports()->show($rq, $rs));
+        $app->get('/admin/reports/xlsx', fn ($rq, $rs) => $reports()->xlsx($rq, $rs));
         $app->map(['GET', 'POST'], '/admin/backups', fn ($rq, $rs) => $maint()->backups($rq, $rs));
         $app->get('/admin/backups/{name:[A-Za-z0-9._-]+}', fn ($rq, $rs, array $a) => $maint()->download($rq, $rs, (string) $a['name']));
         $app->map(['GET', 'POST'], '/admin/update', fn ($rq, $rs) => $maint()->update($rq, $rs));

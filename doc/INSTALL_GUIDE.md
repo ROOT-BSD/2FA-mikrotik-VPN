@@ -1,6 +1,6 @@
 # VPN-GW: покрокова інструкція — від чистого сервера до робочого порталу
 
-**Версія 4.0 · 21.11.2026 · для VPN-GW 1.0.1** · Веб-сервер: **Apache 2.4 (mpm_event) + PHP-FPM 8.4** · Супровідні документи: `QUICKSTART.md` (короткий порядок команд), `ADMIN_GUIDE.md` (панель адміністратора), `DEVELOPMENT.md` (будова коду), `USER_GUIDE.md` (для співробітників), `VPN-GW_Як_це_працює.docx` (огляд)
+**Версія 4.0 · 21.11.2026 · для VPN-GW 1.1.1** · Веб-сервер: **Apache 2.4 (mpm_event) + PHP-FPM 8.4** · Супровідні документи: `QUICKSTART.md` (короткий порядок команд), `ADMIN_GUIDE.md` (панель адміністратора), `DEVELOPMENT.md` (будова коду), `USER_GUIDE.md` (для співробітників), `VPN-GW_Як_це_працює.docx` (огляд)
 
 Інструкція веде від порожньої віртуальної машини до запущеного порталу: встановлення Debian, захист сервера, розгортання коду скриптом `install.sh`, налаштування в панелі адміністратора, сертифікати, MikroTik, перевірки, резервне копіювання, пілот і безпечне введення в експлуатацію. Кожен етап закінчується пунктом **«Перевірка»** — не переходьте далі, доки вона не пройдена.
 
@@ -8,7 +8,7 @@
 
 | Значення в інструкції | Що це |
 |---|---|
-| `10.1.0.10` | Внутрішня IP сервера VPN-GW (DMZ) |
+| `10.1.1.10` | Внутрішня IP сервера VPN-GW (DMZ) |
 | `203.0.113.10` | Публічна IP, на яку опублікований портал |
 | `vpn-gw.company.ua` | DNS-ім'я порталу |
 | `/k7f3x` | Неочевидний шлях порталу (`install.sh` генерує випадковий) |
@@ -16,8 +16,8 @@
 | `10.0.0.0/8` | Внутрішня мережа (реєстрація TOTP і панель адміністратора) |
 | `dc01`, `dc02.company.local` | Контролери домену |
 | `10.0.10.1` (v7), `10.0.20.1` (v6) | MikroTik |
-| `10.1.0.10` | SMTP |
-| `10.1.0.10` | syslog / SIEM |
+| `10.1.1.10` | SMTP |
+| `10.1.1.10` | syslog / SIEM |
 | `ivanenko` | Тестовий доменний користувач |
 | `198.51.100.99` | Тестова публічна IP для перевірок `mt-check` |
 
@@ -33,7 +33,7 @@
 - [ ] **Група AD** `VPN-Users` (і для пілоту — `VPN-Users-Pilot`), тестовий користувач.
 - [ ] **Доступ адміністратора** до MikroTik (Winbox / SSH) і до міжмережевого екрана DMZ.
 - [ ] **Тестовий стенд RouterOS**: MikroTik CHR 7.x і 6.x у віртуалках — для розробки без ризику для бойових маршрутизаторів.
-- [ ] **Архів з кодом** `vpn-gw-1.0.1.zip` і файл контрольної суми `vpn-gw-1.0.1.zip.sha256`.
+- [ ] **Архів з кодом** `vpn-gw-1.1.1.zip` і файл контрольної суми `vpn-gw-1.1.1.zip.sha256`.
 - [ ] **ПК адміністратора у внутрішній мережі** (підмережа входить в `INTERNAL_NETWORKS`): з нього відкривається панель адміністратора.
 - [ ] **Сейф паролів** для `APP_KEY`, пароля адміністратора панелі і пароля резервних копій.
 - [ ] Узгоджено зі службою безпеки: правила мережевого доступу (етап 2.6), строки зберігання журналів.
@@ -44,7 +44,7 @@
 
 1. Завантажити ВМ з ISO → **Install** (текстовий інсталятор).
 2. Мова: English (системні повідомлення англійською простіше гуглити), розташування: Ukraine, локаль: `en_US.UTF-8`, клавіатура: American English.
-3. Мережа: якщо немає DHCP — вказати вручну IP `10.1.0.10/24`, шлюз, DNS-сервери (контролери домену).
+3. Мережа: якщо немає DHCP — вказати вручну IP `10.1.1.10/24`, шлюз, DNS-сервери (контролери домену).
 4. Hostname: `vpn-gw`, domain: `company.local`.
 5. **Пароль root — залишити порожнім.** Тоді інсталятор вимкне вхід root і додасть першого користувача в `sudo`.
 6. Користувач: наприклад `sysadm`, складний пароль.
@@ -59,7 +59,7 @@
 
 **Перевірка:**
 ```bash
-ssh sysadm@10.1.0.10
+ssh sysadm@10.1.1.10
 cat /etc/os-release | grep VERSION=      # VERSION="13 (trixie)"
 sudo -v && echo sudo-ok
 ```
@@ -83,8 +83,8 @@ sudo apt install -y vim curl unzip ca-certificates gnupg \
 ```
 auto ens18
 iface ens18 inet static
-    address 10.1.0.10/24
-    gateway 10.1.0.154
+    address 10.1.1.10/24
+    gateway 10.1.1.154
     dns-nameservers 10.0.10.11 10.0.10.12
     dns-search company.local
 ```
@@ -116,7 +116,7 @@ sudo dpkg-reconfigure -plow unattended-upgrades     # Yes
 
 ### 2.5. SSH: лише ключі, лише з адмін-підмережі
 
-На своєму ПК: `ssh-keygen -t ed25519` → `ssh-copy-id sysadm@10.1.0.10`.
+На своєму ПК: `ssh-keygen -t ed25519` → `ssh-copy-id sysadm@10.1.1.10`.
 
 `/etc/ssh/sshd_config.d/10-hardening.conf`:
 ```
@@ -155,11 +155,11 @@ define ADMIN_NET = 10.0.5.0/24
 define DCS       = { 10.0.10.11, 10.0.10.12 }      # domain controllers (LDAP / LDAPS)
 define DNS       = { 10.0.10.11, 10.0.10.12 }      # resolvers from /etc/resolv.conf
 define ROUTERS   = { 10.0.10.1, 10.0.20.1 }
-define SMTP      = 10.1.0.10
-define SIEM      = 10.1.0.10
-define WAZUH     = { 10.1.0.15 }                  # Wazuh manager(s) for wazuh-agentd (one address or several)
+define SMTP      = 10.1.1.10
+define SIEM      = 10.1.1.10
+define WAZUH     = { 10.1.1.15 }                  # Wazuh manager(s) for wazuh-agentd (one address or several)
 # HTTP proxy for apt / composer, if the server reaches the Internet only through it:
-# define PROXY = 10.1.0.10   and uncomment the PROXY rule in chain output
+# define PROXY = 10.1.1.10   and uncomment the PROXY rule in chain output
 
 table inet filter {
   set web_rl {
@@ -229,12 +229,12 @@ echo "TLS_CACERT /etc/ssl/company-ca.pem" | sudo tee -a /etc/ldap/ldap.conf
 
 `/etc/rsyslog.d/60-siem.conf`:
 ```
-auth,authpriv.*  @@(o)10.1.0.10:6514
-local5.*         @@(o)10.1.0.10:6514
+auth,authpriv.*  @@(o)10.1.1.10:6514
+local5.*         @@(o)10.1.1.10:6514
 ```
 (`local5` — типова facility журналу VPN-GW; змінюється в панелі: **Журнали → Facility syslog**.) Для TLS-пересилання встановити `rsyslog-gnutls` і налаштувати `$DefaultNetstreamDriver gtls` за інструкцією SIEM.
 
-Альтернатива без rsyslog: панель → **Журнали → Віддалений syslog / SIEM** (`10.1.0.10:514`, UDP, RFC 5424). Недоступність SIEM не впливає на роботу порталу.
+Альтернатива без rsyslog: панель → **Журнали → Віддалений syslog / SIEM** (`10.1.1.10:514`, UDP, RFC 5424). Недоступність SIEM не впливає на роботу порталу.
 ```bash
 sudo systemctl restart rsyslog
 logger -p local5.info "vpn-gw test event"      # має з'явитися в SIEM
@@ -243,7 +243,7 @@ logger -p local5.info "vpn-gw test event"      # має з'явитися в SIE
 **Перевірка етапу 2:**
 ```bash
 sudo nft list ruleset | head
-ssh -o PasswordAuthentication=yes sysadm@10.1.0.10     # має бути відмова
+ssh -o PasswordAuthentication=yes sysadm@10.1.1.10     # має бути відмова
 chronyc tracking | grep "System time"
 ```
 
@@ -253,15 +253,15 @@ chronyc tracking | grep "System time"
 
 Скопіюйте на сервер архів і файл контрольної суми, наприклад у `/tmp`:
 - з Windows — WinSCP (протокол SFTP) або `scp` у PowerShell;
-- з Linux / macOS: `scp vpn-gw-1.0.1.zip vpn-gw-1.0.1.zip.sha256 admin@10.1.0.10:/tmp/`
+- з Linux / macOS: `scp vpn-gw-1.1.1.zip vpn-gw-1.1.1.zip.sha256 admin@10.1.1.10:/tmp/`
 
 На сервері перевірте цілісність і розпакуйте:
 ```bash
-cd /tmp && sha256sum -c vpn-gw-1.0.1.zip.sha256          # має бути: vpn-gw-1.0.1.zip: OK
-cd /root && sudo unzip -q /tmp/vpn-gw-1.0.1.zip && cd vpn-gw-1.0.1
+cd /tmp && sha256sum -c vpn-gw-1.1.1.zip.sha256          # має бути: vpn-gw-1.1.1.zip: OK
+cd /root && sudo unzip -q /tmp/vpn-gw-1.1.1.zip && cd vpn-gw-1.1.1
 ```
 
-**Перевірка:** `sha256sum` → `OK`; `cat VERSION` → `1.0.1`; у каталозі є `install.sh`, `composer.json`, `src/`, `deploy/`. Подальші команди `./install.sh` — з цього каталогу.
+**Перевірка:** `sha256sum` → `OK`; `cat VERSION` → `1.1.1`; у каталозі є `install.sh`, `composer.json`, `src/`, `deploy/`. Подальші команди `./install.sh` — з цього каталогу.
 
 ---
 
@@ -289,7 +289,7 @@ sudo ./install.sh --domain vpn-gw.company.ua
 | 3 | PHP ≥ 8.2 і розширення `ldap curl sodium pdo_sqlite mbstring openssl sockets json ctype tokenizer xml dom` |
 | 4 | Модулі Apache (`mpm_event proxy_fcgi rewrite headers ssl http2…`), `ServerTokens Prod`, вимкнення стандартних сайтів |
 | 5 | Користувач `vpngw`; каталоги застосунку `/var/lib/vpn-gw/{locks,logs,sessions,tmp,spool}` (700, `vpngw`), `/var/log/vpn-gw`; каталоги агента `/var/lib/vpn-gw-agent`, `/var/backups/vpn-gw` (власник root, `vpngw` лише читає), `/etc/vpn-gw` |
-| 6 | Копіювання коду, `composer install --no-dev`, `composer audit`; код переходить у власність `root:vpngw` (застосунок лише читає) |
+| 6 | Копіювання коду, `composer install --no-dev`, `composer audit --no-dev`; якщо знайдено вразливості — **автоматичне `composer update`** у межах `composer.json` і повторний аудит (вимкнути: `--no-deps-update`); код переходить у власність `root:vpngw` (застосунок лише читає) |
 | 7 | `.env`: якщо відсутній — створюється з **новими ключами** і випадковим шляхом порталу; перевірка прав, CA-файлів, `Config::load` (з урахуванням значень з панелі) |
 | 8 | Міграція БД; **перший адміністратор панелі** (пароль запитується; з `--yes` — генерується); пароль шифрування резервних копій |
 | 9 | Пул PHP-FPM, віртуальний хост (домен і шлях з `.env`), таймер очищення, **агент** `vpn-gw-agent` (path + timer), `/etc/vpn-gw/install.conf`, logrotate; `--with-nftables` — також firewall сервера |
@@ -297,6 +297,13 @@ sudo ./install.sh --domain vpn-gw.company.ua
 | 11 | Smoke-тест: `/` і `/index.php` → 404, шлях порталу і стилі (`bootstrap.min.css`, `app.css`) → 200, версія Apache прихована |
 
 Скрипт ідемпотентний: наявні `.env`, база, адміністратори, налаштування з панелі й сертифікати не перезаписуються; його можна запускати після кожної зміни. Маршрутизатори він **не змінює**. Коди завершення: 0 — OK, 1 — є невдалі перевірки, 2 — перервано.
+
+**Залежності PHP і вразливості.** `composer.lock` створюється на сервері під час першого встановлення, і далі `composer install` ставить ті самі версії. Тому після встановлення залежностей скрипт запускає `composer audit --no-dev` (лише те, що встановлено; пакети розробки не перевіряються). Якщо знайдено вразливості:
+- скрипт показує уражені пакети (`[WARN]` з назвою, CVE, версіями), копіює `composer.lock` у `composer.lock.pre-audit` і виконує `composer update --with-all-dependencies` у межах обмежень `composer.json`;
+- після оновлення — повторний аудит: `[ OK ] Вразливості усунено…` або `[WARN] …виправлених версій у межах composer.json ще немає` (тоді потрібен новий реліз VPN-GW);
+- якщо `composer update` не вдався (наприклад, немає доступу до packagist.org), повертається попередній `composer.lock` і залежності встановлюються як були.
+
+Пакети, лише позначені як покинуті (abandoned), оновлення не запускають. Вимкнути автоматичне оновлення — параметр `--no-deps-update` (тоді лише попередження). Те саме відбувається під час оновлення через панель.
 
 Логін першого адміністратора — `admin`, інший задається `--admin-user petrenko`. Згенеровані паролі (адміністратора з `--yes` і резервних копій) записуються у `/root/vpn-gw-credentials.txt` (0600).
 
@@ -534,7 +541,7 @@ VPN повертається до попереднього стану за се�
 |---|---|
 | Щодня (автоматично) | Оновлення безпеки Debian, ротація журналів, резервні копії, очищення БД |
 | Щотижня | Переглянути в SIEM: серії `lockout`, `mt_error`, входи з незвичних країн |
-| Щомісяця | `composer audit`; оновлення: на тестовому стенді, потім у продуктиві, через панель (**Оновлення**: архів + `.sha256`) або з командного рядка (`sha256sum -c` → розпакувати → `sudo ./install.sh --domain …`); перезавантаження сервера у вікно обслуговування |
+| Щомісяця | `sudo -u vpngw -H env COMPOSER_HOME=/var/lib/vpn-gw/.composer composer audit -d /srv/vpn-gw --no-dev` (вразливості усуваються автоматично під час наступного `install.sh` чи оновлення через панель); оновлення: на тестовому стенді, потім у продуктиві, через панель (**Оновлення**: архів + `.sha256`) або з командного рядка (`sha256sum -c` → розпакувати → `sudo ./install.sh --domain …`); перезавантаження сервера у вікно обслуговування |
 | Щокварталу | Звірка `totp_secrets` з членами `VPN-Users` (видалити звільнених: панель → «Автентифікатори» або `bin/totp-reset.php`); перевірка відкату (11.2) на стенді; пробне відновлення резервної копії на стенді; перегляд списку адміністраторів панелі (`admin.php list`) |
 | Щороку | Зміна паролю `vpn_portal` на MikroTik і SMTP (нові значення вводяться в панелі); зміна IPsec PSK; зміна паролів адміністраторів панелі; перевипуск сертифікатів; пентест |
 | За подією | Звільнення адміністратора — `admin.php delete <логін>`, зміна PSK, паролів сервісних акаунтів і пароля резервних копій; втрата телефона співробітником — панель → «Автентифікатори» → «Видалити» (або `totp-reset`) |

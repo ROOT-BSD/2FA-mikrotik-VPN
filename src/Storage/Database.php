@@ -371,6 +371,22 @@ final class Database
         return $out;
     }
 
+    public function meta(string $key): ?string
+    {
+        $st = $this->pdo->prepare('SELECT value FROM meta WHERE key = ?');
+        $st->execute([$key]);
+        $v = $st->fetchColumn();
+        return is_string($v) ? $v : null;
+    }
+
+    public function setMeta(string $key, string $value, string $at): void
+    {
+        $this->pdo->prepare(
+            'INSERT INTO meta (key, value, updated_at) VALUES (?, ?, ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at'
+        )->execute([$key, $value, $at]);
+    }
+
     public function adminEmail(string $username): ?string
     {
         $st = $this->pdo->prepare('SELECT email FROM admin_emails WHERE username = ?');

@@ -10,7 +10,7 @@ namespace VpnGw\Settings;
  * stays in .env only: changing those from the web could lock the administrator out
  * or let a web compromise disable protections.
  *
- * @phpstan-type Field array{key: string, label: string, type: string, help?: string, group?: string, options?: array<string, string>, hidden?: bool}
+ * @phpstan-type Field array{key: string, label: string, type: string, help?: string, group?: string, options?: array<int|string, string>, hidden?: bool}
  * @phpstan-type Section array{title: string, intro: string, fields: list<Field>}
  */
 final class SettingsSchema
@@ -61,7 +61,7 @@ final class SettingsSchema
         ],
         'mail' => [
             'title' => 'Налаштування пошти',
-            'intro' => 'Сповіщення «VPN-доступ відкрито», пам’ятка після реєстрації і резервний код на e-mail. Порожній SMTP-сервер — листи вимкнено.',
+            'intro' => 'Сповіщення «VPN-доступ відкрито», пам’ятка після реєстрації, резервний код на e-mail і дайджест адміністраторам. Порожній SMTP-сервер — листи вимкнено.',
             'fields' => [
                 ['key' => 'SMTP_HOST', 'label' => 'SMTP-сервер', 'type' => 'text'],
                 ['key' => 'SMTP_PORT', 'label' => 'Порт (STARTTLS)', 'type' => 'int'],
@@ -72,6 +72,14 @@ final class SettingsSchema
                 ['key' => 'EMAIL_OTP_ENABLED', 'label' => 'Дозволити резервний код на e-mail', 'type' => 'bool', 'help' => 'Рекомендовано вимкнути: пошта часто доступна з того ж телефона.'],
                 ['key' => 'IT_CONTACT', 'label' => 'Контакт ІТ-служби (у листах і повідомленнях)', 'type' => 'text'],
                 ['key' => 'PORTAL_EXTERNAL_URL', 'label' => 'Адреса порталу для доступу ззовні', 'type' => 'text', 'help' => 'Наприклад https://vpn-gw.company.ua:11443/heou. Вказується в листах (пам’ятка після реєстрації, «VPN-доступ відкрито») як «Адреса порталу VPN-GW». Порожньо — у пам’ятці адреса, з якої реєструвалися.'],
+                ['key' => 'DIGEST_SCHEDULE', 'label' => 'Надсилати дайджест', 'type' => 'select', 'group' => 'Дайджест адміністраторам', 'options' => [
+                    'off' => 'Ні', 'daily' => 'Щодня (за попередній день)', 'weekly' => 'Щотижня (за попередні 7 днів)',
+                ], 'help' => 'Лист адміністраторам з підсумками: входи, невдалі спроби, блокування, IP-адреси; повний звіт — у вкладенні Excel. Отримувачі — усі адміністратори з e-mail («Адміністратори») і додаткові адреси нижче.'],
+                ['key' => 'DIGEST_HOUR', 'label' => 'Година надсилання (0–23)', 'type' => 'int'],
+                ['key' => 'DIGEST_WEEKDAY', 'label' => 'День тижня (для щотижневого)', 'type' => 'select', 'options' => [
+                    '1' => 'Понеділок', '2' => 'Вівторок', '3' => 'Середа', '4' => 'Четвер', '5' => 'П’ятниця', '6' => 'Субота', '7' => 'Неділя',
+                ]],
+                ['key' => 'DIGEST_RECIPIENTS', 'label' => 'Додаткові отримувачі', 'type' => 'text', 'help' => 'Адреси через кому, наприклад керівник ІТ або скринька служби безпеки. Порожньо — лише адміністратори з e-mail.'],
             ],
         ],
         'ad' => [

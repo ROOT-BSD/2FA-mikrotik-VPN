@@ -41,6 +41,8 @@ final class AdminPanelTest extends TestCase
     private Database $db;
     private FakeDiagnostics $diag;
     private ?\Monolog\Handler\TestHandler $auditLog = null;
+    /** @var list<\PHPMailer\PHPMailer\PHPMailer> */
+    private array $mails = [];
     private ?FakeRouter $router = null;
     private string $tmp;
     /** @var array<string, string> */
@@ -83,7 +85,10 @@ final class AdminPanelTest extends TestCase
         $this->app = App::create(new Container($cfg, $this->session, [
             'clock' => $this->clock,
             'db' => $this->db,
-            'audit' => new AuditLogger(new \Monolog\Logger('t', [$this->auditLog ??= new \Monolog\Handler\TestHandler()])),
+            'audit' => $audit = new AuditLogger(new \Monolog\Logger('t', [$this->auditLog ??= new \Monolog\Handler\TestHandler()])),
+            'notifier' => new \VpnGw\Mail\Notifier($cfg, $audit, function (\PHPMailer\PHPMailer\PHPMailer $m): void {
+                $this->mails[] = $m;
+            }),
             'authenticator' => new FakeAuthenticator(),
             'diagnostics' => $this->diag,
             'granter' => new AccessGranter(
@@ -1068,6 +1073,94 @@ final class AdminPanelTest extends TestCase
         $r = $this->request('POST', '/admin/vpn-accounts', [], csrf: false);
         self::assertContains($r->getStatusCode(), [400, 403]);
         self::assertSame([], $this->diag->calls);
+    }
+
+    /** 1.1: «Журнали» → «Звіти» and the Excel export. */
+    public function testReportsPageAndExcel(): void
+    {
+        $line = static fn (string $event, string $user, string $ip, string $time, array $x = []): string => json_encode(['message' => $event, 'datetime' => $time,
+            'level_name' => 'INFO', 'context' => ['event' => $event, 'user' => $user, 'ip' => $ip] + $x]) . "\n";
+        // FrozenClock: 2027-01-15 08:00 UTC
+        file_put_contents($this->tmp . '/logs/audit.log',
+            $line('mfa_ok', 'ivanenko', '198.51.100.7', '2027-01-14T09:00:00+00:00')
+            . $line('login_fail', 'hacker<b>', '203.0.113.66', '2027-01-15T07:00:00+00:00', ['reason' => 'bad_credentials'])
+            . $line('mfa_ok', 'petrenko', '198.51.100.9', '2026-12-01T09:00:00+00:00'));
+        touch($this->tmp . '/logs/audit.log', 1_800_000_000); // written «now»
+        $this->login();
+        $html = self::body($this->request('GET', '/admin/reports'));
+        self::assertStringContainsString('>Звіти</a>', $html, 'tab in «Журнали»');
+        self::assertStringContainsString('class="btn btn-sm btn-primary">7 днів</a>', $html, 'default: the past 7 days');
+        self::assertStringContainsString('value="2027-01-09"', $html);
+        self::assertStringContainsString('ivanenko', $html);
+        self::assertStringContainsString('hacker&lt;b&gt;', $html);
+        self::assertStringNotContainsString('hacker<b>', $html);
+        self::assertStringNotContainsString('petrenko', $html, 'outside the period');
+        self::assertStringContainsString('<code>203.0.113.66</code>', $html);
+        self::assertStringContainsString('невірний логін або пароль', $html);
+        self::assertStringContainsString('<svg class="report-bar"', $html);
+        self::assertStringNotContainsString('style=', $html, 'CSP: no inline styles');
+
+        $html = self::body($this->request('GET', '/admin/reports?from=2026-12-01&to=2026-12-01'));
+        self::assertStringContainsString('petrenko', $html);
+        self::assertStringNotContainsString('ivanenko', $html);
+        self::assertStringContainsString('reports/xlsx?from=2026-12-01&amp;to=2026-12-01', $html);
+        self::assertStringContainsString('Неправильна дата', self::body($this->request('GET', '/admin/reports?from=2026-13-01&to=x')));
+        self::assertStringContainsString('обмежено 366', self::body($this->request('GET', '/admin/reports?from=2020-01-01&to=2027-01-15')));
+        self::assertStringContainsString('class="btn btn-sm btn-primary">Вчора</a>', self::body($this->request('GET', '/admin/reports?preset=yesterday')));
+
+        $r = $this->request('GET', '/admin/reports/xlsx?preset=7d');
+        self::assertSame(200, $r->getStatusCode());
+        self::assertSame('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $r->getHeaderLine('Content-Type'));
+        self::assertStringContainsString('filename="VPN-GW_report_2027-01-09_2027-01-15.xlsx"', $r->getHeaderLine('Content-Disposition'));
+        self::assertSame("PK\x03\x04", substr(self::body($r), 0, 4));
+        $log = json_encode(array_map(static fn ($x) => [$x->message, $x->context], $this->auditLog?->getRecords() ?? [])) ?: '';
+        self::assertStringContainsString('admin_report_export', $log);
+    }
+
+    public function testReportsNeedLoginAndShowLogGaps(): void
+    {
+        foreach (['/admin/reports', '/admin/reports/xlsx'] as $p) {
+            self::assertSame('/k7f3x/admin/login', $this->request('GET', $p)->getHeaderLine('Location'));
+        }
+        $this->cfgOverride += ['LOG_LEVEL' => 'warning', 'LOG_EVENTS' => 'access,mail,admin,system'];
+        $this->boot();
+        $this->login();
+        $html = self::body($this->request('GET', '/admin/reports'));
+        self::assertStringContainsString('не записуються події входу', $html);
+        self::assertStringContainsString('успішні входи не записуються', $html);
+    }
+
+    /** 1.1: «Пошта» → «Дайджест адміністраторам». */
+    public function testDigestSettingsAndSendNow(): void
+    {
+        $this->cfgOverride += ['SMTP_HOST' => 'mail.company.ua', 'SMTP_FROM' => 'vpn-gw@company.ua'];
+        $this->boot();
+        $this->login();
+        $html = self::body($this->request('GET', '/admin/settings/mail'));
+        self::assertStringContainsString('Дайджест адміністраторам', $html);
+        self::assertStringContainsString('name="DIGEST_SCHEDULE"', $html);
+        self::assertStringContainsString('<option value="1" selected>Понеділок</option>', $html);
+        self::assertStringContainsString('немає — вкажіть e-mail', $html);
+        self::assertStringContainsString('value="digest_now" class="btn btn-outline-primary btn-sm" disabled', $html);
+
+        $form = ['action' => 'save', 'SMTP_HOST' => 'mail.company.ua', 'SMTP_PORT' => '587', 'SMTP_USER' => '', 'SMTP_PASS' => '',
+            'SMTP_FROM' => 'vpn-gw@company.ua', 'SMTP_CA_FILE' => '', 'EMAIL_OTP_ENABLED' => '0', 'IT_CONTACT' => 'ІТ', 'PORTAL_EXTERNAL_URL' => '',
+            'DIGEST_SCHEDULE' => 'weekly', 'DIGEST_HOUR' => '8', 'DIGEST_WEEKDAY' => '5', 'DIGEST_RECIPIENTS' => 'sec@company.ua'];
+        self::assertSame(422, $this->request('POST', '/admin/settings/mail', ['DIGEST_RECIPIENTS' => 'oops'] + $form)->getStatusCode());
+        $r = $this->request('POST', '/admin/settings/mail', $form);
+        self::assertSame(303, $r->getStatusCode(), self::body($r));
+        $v = $this->settings()->values();
+        self::assertSame(['weekly', '8', '5', 'sec@company.ua'], [$v['DIGEST_SCHEDULE'], $v['DIGEST_HOUR'], $v['DIGEST_WEEKDAY'], $v['DIGEST_RECIPIENTS']]);
+
+        $this->boot();
+        self::assertStringContainsString('Отримувачі: sec@company.ua.', self::body($this->request('GET', '/admin/settings/mail')));
+        $this->mails = [];
+        $r = $this->request('POST', '/admin/settings/mail', ['action' => 'digest_now']);
+        self::assertSame(303, $r->getStatusCode());
+        self::assertCount(1, $this->mails);
+        self::assertSame('sec@company.ua', $this->mails[0]->getToAddresses()[0][0]);
+        self::assertStringStartsWith('VPN-GW: дайджест за 08.01.2027–14.01.2027', $this->mails[0]->Subject, 'weekly, Friday 15.01.2027 08:00: the 7 days before');
+        self::assertStringContainsString('Дайджест за 08.01.2027 – 14.01.2027 надіслано: 1 з 1', self::body($this->request('GET', '/admin/settings/mail')));
     }
 
     /** 0.10.7: the dashboard tiles lead to their pages. */

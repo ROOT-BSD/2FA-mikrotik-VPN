@@ -9,6 +9,7 @@ use Psr\Http\Message\ResponseFactoryInterface;
 use Slim\Psr7\Factory\ResponseFactory;
 use VpnGw\Admin\AdminAuth;
 use VpnGw\Admin\Diagnostics;
+use VpnGw\Admin\Digest;
 use VpnGw\Admin\Jobs;
 use VpnGw\Admin\LogReader;
 use VpnGw\Auth\Authenticator;
@@ -21,6 +22,7 @@ use VpnGw\Http\Admin\AuthenticatorsController;
 use VpnGw\Http\Admin\DashboardController;
 use VpnGw\Http\Admin\LogsController;
 use VpnGw\Http\Admin\MaintenanceController;
+use VpnGw\Http\Admin\ReportsController;
 use VpnGw\Http\Admin\SettingsController;
 use VpnGw\Http\EnrollController;
 use VpnGw\Http\LoginController;
@@ -110,6 +112,11 @@ final class Container
     public function notifier(): Notifier
     {
         return $this->get(__FUNCTION__, fn () => new Notifier($this->cfg, $this->audit()), Notifier::class);
+    }
+
+    public function digest(): Digest
+    {
+        return $this->get(__FUNCTION__, fn () => new Digest($this->cfg, $this->db(), $this->logReader(), $this->notifier(), $this->audit(), $this->clock()), Digest::class);
     }
 
     public function rateLimiter(): RateLimiter
@@ -208,6 +215,13 @@ final class Container
         ))->withAccountCheck($this->adminStamp()), AdminsController::class);
     }
 
+    public function reportsController(): ReportsController
+    {
+        return $this->get(__FUNCTION__, fn () => (new ReportsController(
+            $this->cfg, $this->session, $this->view(), $this->clock(), $this->audit(), $this->logReader(),
+        ))->withAccountCheck($this->adminStamp()), ReportsController::class);
+    }
+
     public function adminAuthController(): AdminAuthController
     {
         return $this->get(__FUNCTION__, fn () => (new AdminAuthController(
@@ -233,7 +247,7 @@ final class Container
     public function settingsController(): SettingsController
     {
         return $this->get(__FUNCTION__, fn () => (new SettingsController(
-            $this->cfg, $this->session, $this->view(), $this->clock(), $this->audit(), $this->settingsStore(), $this->diagnostics(),
+            $this->cfg, $this->session, $this->view(), $this->clock(), $this->audit(), $this->settingsStore(), $this->diagnostics(), $this->digest(),
         ))->withAccountCheck($this->adminStamp()), SettingsController::class);
     }
 

@@ -11,6 +11,7 @@
 #   --target DIR         install directory (default /srv/vpn-gw)
 #   --with-nftables      also install deploy/nftables/nftables.conf (EDIT IT FIRST!)
 #   --admin-user NAME    login of the first admin-panel account (default: admin)
+#   --no-deps-update     do not update PHP dependencies when composer audit finds vulnerabilities
 #   --yes                do not ask for confirmation (admin password is then generated)
 #   --version            print the version being installed
 #   -h, --help
@@ -36,6 +37,7 @@ ADMIN_USER="admin"
 DOMAIN=""
 CHECK_ONLY=0
 WITH_NFT=0
+DEPS_UPDATE=1
 ASSUME_YES=0
 PHP_MIN="8.2"
 PHP_EXTS=(ldap curl sodium pdo_sqlite mbstring openssl sockets json ctype tokenizer xml dom gmp)
@@ -59,6 +61,7 @@ while [[ $# -gt 0 ]]; do
     --domain) DOMAIN="${2:-}"; shift ;;
     --target) TARGET="${2:-}"; shift ;;
     --with-nftables) WITH_NFT=1 ;;
+    --no-deps-update) DEPS_UPDATE=0 ;;
     --admin-user) ADMIN_USER="${2:-}"; shift ;;
     --yes|-y) ASSUME_YES=1 ;;
     --version) echo "VPN-GW installer, version $APP_VERSION"; exit 0 ;;
@@ -246,12 +249,47 @@ if [[ $CHECK_ONLY -eq 0 ]]; then
     tail -n 15 "$COMPOSER_LOG" >&2
     die "composer install завершився з помилкою (перевірте доступ до packagist.org або проксі)"
   fi
-  rm -f "$COMPOSER_LOG"
-  if sudo -u "$APP_USER" -H env COMPOSER_HOME="$DATA_DIR/.composer" composer audit -d "$TARGET" --no-dev --no-interaction >/dev/null 2>&1; then
+  # composer.lock is created on the server at the first install and then reused, so the
+  # dependencies would stay at those versions: when the audit finds vulnerabilities in what is
+  # installed (--no-dev), update them within the composer.json constraints and audit again.
+  AUDIT_LOG="$(mktemp)"
+  AUDIT_OPTS=(-d "$TARGET" --no-dev --no-interaction --format=plain)
+  # Composer >= 2.7 also fails on abandoned packages; only vulnerabilities should trigger an update
+  if "${COMPOSER_CMD[@]}" audit --help 2>/dev/null | grep -q -- '--abandoned'; then AUDIT_OPTS+=(--abandoned=report); fi
+  composer_audit() { "${COMPOSER_CMD[@]}" audit "${AUDIT_OPTS[@]}" >"$AUDIT_LOG" 2>&1; }
+  audit_summary() {  # affected packages and advisories, a few lines for the job log
+    grep -E '^(Package|Severity|CVE|Title|Affected versions|Advisory ID):' "$AUDIT_LOG" | head -n 24 | sed 's/^/        /' >&2 || true
+  }
+  if composer_audit; then
     ok "composer audit: вразливостей не знайдено"
+  elif grep -qiE 'curl error|could not|failed to|not reachable|network' "$AUDIT_LOG" && ! grep -q '^Package' "$AUDIT_LOG"; then
+    warn "composer audit не виконано (немає доступу до packagist.org?): $(tail -n 1 "$AUDIT_LOG")"
+  elif [[ $DEPS_UPDATE -eq 0 ]]; then
+    warn "composer audit знайшов вразливості (оновлення залежностей вимкнено: --no-deps-update):"
+    audit_summary
   else
-    warn "composer audit знайшов проблеми: sudo -u $APP_USER composer audit -d $TARGET"
+    warn "composer audit знайшов вразливості в залежностях:"
+    audit_summary
+    info "Оновлюю залежності в межах composer.json (composer update)..."
+    cp -a "$TARGET/composer.lock" "$TARGET/composer.lock.pre-audit" 2>/dev/null || true
+    if "${COMPOSER_CMD[@]}" update "${COMPOSER_OPTS[@]}" --with-all-dependencies >"$COMPOSER_LOG" 2>&1; then
+      if composer_audit; then
+        ok "Вразливості усунено оновленням залежностей (попередній lock-файл: composer.lock.pre-audit)"
+      else
+        warn "Залежності оновлено, але вразливості лишилися — виправлених версій у межах composer.json ще немає:"
+        audit_summary
+      fi
+    else
+      tail -n 15 "$COMPOSER_LOG" >&2
+      warn "composer update не вдався — повертаю попередні залежності"
+      if [[ -f "$TARGET/composer.lock.pre-audit" ]]; then
+        cp -a "$TARGET/composer.lock.pre-audit" "$TARGET/composer.lock"
+        "${COMPOSER_CMD[@]}" install "${COMPOSER_OPTS[@]}" >"$COMPOSER_LOG" 2>&1 \
+          && ok "Попередні залежності відновлено" || bad "Не вдалося відновити залежності: перевірте $TARGET/vendor"
+      fi
+    fi
   fi
+  rm -f "$AUDIT_LOG" "$COMPOSER_LOG"
   # Code is owned by root and read-only for the app user: the root agent runs it, so a
   # compromised web process must not be able to change it. Apache (others) may only
   # traverse to public/assets.
