@@ -45,7 +45,7 @@ final class SettingsSchema
                 ['key' => 'ROUTER_PASSWORDS', 'label' => 'Паролі маршрутизаторів', 'type' => 'routerpasswords'],
                 ['key' => 'MT_LIST', 'label' => 'Типовий address-list', 'type' => 'mtlist', 'hidden' => true],
                 ['key' => 'MT_TIMEOUT', 'label' => 'Тривалість доступу (ГГ:ХХ:СС)', 'type' => 'text', 'help' => 'Після цього часу MikroTik сам видаляє IP зі списку.'],
-                ['key' => 'PRIVATE_CLIENT_NETWORKS', 'label' => 'Дозволені приватні мережі клієнтів', 'type' => 'text', 'help' => 'Через кому, наприклад 172.20.2.0/23. Звичайно портал приймає лише публічні IP; з цих мереж вхід теж дозволено (тестування з офісу, клієнти за внутрішнім каналом). Порожньо — лише публічні IP.'],
+                ['key' => 'PRIVATE_CLIENT_NETWORKS', 'label' => 'Дозволені приватні мережі клієнтів', 'type' => 'text', 'help' => 'Через кому, наприклад 192.168.100.0/23. Звичайно портал приймає лише публічні IP; з цих мереж вхід теж дозволено (тестування з офісу, клієнти за внутрішнім каналом). Порожньо — лише публічні IP.'],
                 ['key' => 'MT_CA_FILE', 'label' => 'Сертифікат CA для протоколу API (файл PEM)', 'type' => 'text', 'hidden' => true],
                 // MT_LIST, MT_CA_FILE and the common credentials of each protocol: not shown on the page any more (each router has
                 // its own on its edit page), but still read from .env or from an earlier panel save, and
@@ -71,7 +71,7 @@ final class SettingsSchema
                 ['key' => 'SMTP_CA_FILE', 'label' => 'Сертифікат CA (файл PEM)', 'type' => 'text', 'help' => 'Порожньо — системне сховище сертифікатів.'],
                 ['key' => 'EMAIL_OTP_ENABLED', 'label' => 'Дозволити резервний код на e-mail', 'type' => 'bool', 'help' => 'Рекомендовано вимкнути: пошта часто доступна з того ж телефона.'],
                 ['key' => 'IT_CONTACT', 'label' => 'Контакт ІТ-служби (у листах і повідомленнях)', 'type' => 'text'],
-                ['key' => 'PORTAL_EXTERNAL_URL', 'label' => 'Адреса порталу для доступу ззовні', 'type' => 'text', 'help' => 'Наприклад https://vpn-gw.company.ua:11443/heou. Вказується в листах (пам’ятка після реєстрації, «VPN-доступ відкрито») як «Адреса порталу VPN-GW». Порожньо — у пам’ятці адреса, з якої реєструвалися.'],
+                ['key' => 'PORTAL_EXTERNAL_URL', 'label' => 'Адреса порталу для доступу ззовні', 'type' => 'text', 'help' => 'Наприклад https://vpn-gw.company.ua:11443/portal. Вказується в листах (пам’ятка після реєстрації, «VPN-доступ відкрито») як «Адреса порталу VPN-GW». Порожньо — у пам’ятці адреса, з якої реєструвалися.'],
                 ['key' => 'DIGEST_SCHEDULE', 'label' => 'Надсилати дайджест', 'type' => 'select', 'group' => 'Дайджест адміністраторам', 'options' => [
                     'off' => 'Ні', 'daily' => 'Щодня (за попередній день)', 'weekly' => 'Щотижня (за попередні 7 днів)',
                 ], 'help' => 'Лист адміністраторам з підсумками: входи, невдалі спроби, блокування, IP-адреси; повний звіт — у вкладенні Excel. Отримувачі — усі адміністратори з e-mail («Адміністратори») і додаткові адреси нижче.'],
@@ -94,7 +94,7 @@ final class SettingsSchema
                     'plain' => 'LDAP (389) без шифрування — не рекомендовано',
                 ]],
                 ['key' => 'LDAP_HOSTS', 'label' => 'Контролери домену', 'type' => 'text', 'help' => 'Через кому. LDAPS: ldaps://dc01.company.local:636,ldaps://dc02.company.local:636; StartTLS і без шифрування: ldap://dc01.company.local:389'],
-                ['key' => 'LDAP_DOMAIN', 'label' => 'Домен', 'type' => 'text', 'help' => 'Наприклад, nerc.gov.ua. Співробітники входять як user або user@nerc.gov.ua.'],
+                ['key' => 'LDAP_DOMAIN', 'label' => 'Домен', 'type' => 'text', 'help' => 'Наприклад, company.ua. Співробітники входять як user або user@company.ua.'],
                 ['key' => 'LDAP_VPN_GROUP', 'label' => 'Група VPN', 'type' => 'text', 'help' => 'Назва групи в AD, наприклад VPN-Users. Враховуються і вкладені групи.'],
                 ['key' => 'LDAP_CA_FILE', 'label' => 'Сертифікат CA (файл PEM)', 'type' => 'text', 'help' => 'Потрібен лише в режимах з перевіркою сертифіката.'],
             ],

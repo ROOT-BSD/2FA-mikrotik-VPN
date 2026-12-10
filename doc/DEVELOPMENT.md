@@ -1,6 +1,6 @@
 # VPN-GW: посібник розробника
 
-**Версія документа 5.0 · 21.11.2026 · відповідає коду VPN-GW 1.1.1** · Супровідні документи: `INSTALL_GUIDE.md` (встановлення), `ADMIN_GUIDE.md` (панель адміністратора), `USER_GUIDE.md` (для співробітників), `VPN-GW_Як_це_працює.docx` (огляд), `CHANGELOG.md`
+**Версія документа 5.0 · 21.11.2026 · відповідає коду VPN-GW 1.1.5** · Супровідні документи: `INSTALL_GUIDE.md` (встановлення), `ADMIN_GUIDE.md` (панель адміністратора), `USER_GUIDE.md` (для співробітників), `VPN-GW_How_It_Works.docx` (огляд), `CHANGELOG.md`
 
 Документ описує архітектуру і внутрішню будову реалізованого порталу: де що лежить, як працює кожен модуль, які рішення безпеки закладено і як вносити зміни. Код — у репозиторії; тут лише ключові фрагменти.
 
@@ -111,7 +111,7 @@ Webroot — лише `public/`. `src/`, `.env`, `vendor/`, `/var/lib/vpn-gw` з�
 | `EMAIL_OTP_ENABLED` | `false` за замовчуванням |
 | `SMTP_HOST` | порожній = листи вимкнено (подія `mail_skipped`) |
 | `IT_CONTACT` | текст із пробілами — **у подвійних лапках** |
-| `USER_GUIDE_PDF` | шлях до PDF-пам'ятки, що надсилається після реєстрації автентифікатора; порожньо — `doc/VPN-GW_Інструкція_підключення.pdf` з архіву |
+| `USER_GUIDE_PDF` | шлях до PDF-пам'ятки, що надсилається після реєстрації автентифікатора; порожньо — `doc/VPN-GW_Connection_Guide.pdf` з архіву |
 | `DB_PATH`, `LOCK_DIR` | шляхи в `/var/lib/vpn-gw` |
 | `LOG_PATH` | абсолютний шлях; панель додатково дозволяє лише `DATA_DIR/logs/*.log` і `/var/log/vpn-gw/*.log` |
 | `LOG_LEVEL` / `LOG_EVENTS` | `info` або `warning` / підмножина `auth, access, enroll, mail, admin, system` |
@@ -119,7 +119,7 @@ Webroot — лише `public/`. `src/`, `.env`, `vendor/`, `/var/lib/vpn-gw` з�
 | `LOG_RETENTION_DAYS` | 1–3650 (агент пише в `/etc/logrotate.d/vpn-gw`) |
 | `BACKUP_ENABLED`, `BACKUP_HOUR`, `BACKUP_KEEP`, `BACKUP_PASSPHRASE` | `true/false`, 0–23, 1–365, ≥ 12 символів |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | ім'я хоста, 1–65535, e-mail; без керувальних символів |
-| `LDAP_DOMAIN` | DNS-домен AD (`nerc.gov.ua`); з нього: логін для bind `user@домен`, база пошуку `DC=nerc,DC=gov,DC=ua` |
+| `LDAP_DOMAIN` | DNS-домен AD (`company.ua`); з нього: логін для bind `user@домен`, база пошуку `DC=company,DC=ua` |
 | `LDAP_VPN_GROUP` | назва групи VPN (`[A-Za-z0-9 _.-]`), DN знаходиться після bind пошуком групи за `sAMAccountName` або `cn` |
 | `LDAP_UPN_SUFFIX`, `LDAP_BASE_DN`, `LDAP_VPN_GROUP_DN` | застарілі (0.1–0.3): діють лише якщо `LDAP_DOMAIN` / `LDAP_VPN_GROUP` порожні |
 | `DATA_DIR`, `AGENT_DIR`, `BACKUP_DIR` | каталоги застосунку, агента і копій (змінюються разом з `install.sh`) |
@@ -331,7 +331,7 @@ JSON-рядок на подію → файл `LOG_PATH` (0600) + syslog `LOG_LOC
 Міграції — `src/Storage/migrations/NNN_*.sql`, виконуються всі по порядку, кожна ідемпотентна.
 - `001_init.sql`: `totp_secrets(username, secret_enc, last_step, created_at, created_by)`, `rate_events(key, ts)`, `lockouts(key, until_ts, reason)`, `grants(id, username, ip, granted_at, expires_at, revoked_at)`.
 - `002_admin.sql`: `settings(key, value, encrypted, updated_at, updated_by)`, `admins(username, password_hash, created_at, updated_at, last_login_at, last_login_ip)`.
-- `003_user_email.sql`: `user_emails(username, email, created_at, updated_at)` — адреса, вказана під час першої реєстрації автентифікатора (`EnrollController::confirm`: перевіряється до коду, зберігається після успішної реєстрації, подія `enroll_email`); туди `Notifier::userGuide()` надсилає PDF `Config::userGuidePdf()` (`USER_GUIDE_PDF` або `doc/VPN-GW_Інструкція_підключення.pdf`). Адреса показується на сторінці «Автентифікатори» і підставляється при повторній реєстрації; сповіщення про доступ і код на e-mail, як і раніше, йдуть на адресу з AD (`mail`).
+- `003_user_email.sql`: `user_emails(username, email, created_at, updated_at)` — адреса, вказана під час першої реєстрації автентифікатора (`EnrollController::confirm`: перевіряється до коду, зберігається після успішної реєстрації, подія `enroll_email`); туди `Notifier::userGuide()` надсилає PDF `Config::userGuidePdf()` (`USER_GUIDE_PDF` або `doc/VPN-GW_Connection_Guide.pdf`). Адреса показується на сторінці «Автентифікатори» і підставляється при повторній реєстрації; сповіщення про доступ і код на e-mail, як і раніше, йдуть на адресу з AD (`mail`).
 
 Очищення — `bin/cleanup.php` щогодини (systemd timer).
 

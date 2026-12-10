@@ -294,13 +294,13 @@ final class AdminPanelTest extends TestCase
     {
         $auth = new AdminAuth($this->db, $this->clock);
         $this->login();
-        $r = $this->request('POST', '/admin/admins/create', ['login' => 'M.Hlushak@NERC.gov.ua', 'new' => 'Gate-Pass-2026', 'repeat' => 'Gate-Pass-2026']);
+        $r = $this->request('POST', '/admin/admins/create', ['login' => 'O.Hnatiuk@COMPANY.ua', 'new' => 'Gate-Pass-2026', 'repeat' => 'Gate-Pass-2026']);
         self::assertSame(303, $r->getStatusCode(), self::body($r));
-        self::assertTrue($auth->exists('m.hlushak@nerc.gov.ua'));
-        self::assertSame('m.hlushak@nerc.gov.ua', $this->db->adminEmail('m.hlushak@nerc.gov.ua'));
+        self::assertTrue($auth->exists('o.hnatiuk@company.ua'));
+        self::assertSame('o.hnatiuk@company.ua', $this->db->adminEmail('o.hnatiuk@company.ua'));
         $html = self::body($this->request('GET', '/admin/admins'));
-        self::assertMatchesRegularExpression('~m\.hlushak@nerc\.gov\.ua</td>\s*<td>m\.hlushak@nerc\.gov\.ua</td>~', $html);
-        self::assertStringContainsString('/admin/admins/m.hlushak%40nerc.gov.ua/password', $html);
+        self::assertMatchesRegularExpression('~o\.hnatiuk@company\.ua</td>\s*<td>o\.hnatiuk@company\.ua</td>~', $html);
+        self::assertStringContainsString('/admin/admins/o.hnatiuk%40company.ua/password', $html);
 
         // a short login with an e-mail given separately
         $r = $this->request('POST', '/admin/admins/create', ['login' => 'operator', 'email' => 'Ops@Company.ua', 'generate' => '1']);
@@ -319,11 +319,11 @@ final class AdminPanelTest extends TestCase
         self::assertFalse($auth->exists('petro'));
 
         // the e-mail login works for signing in and for a password reset
-        self::assertStringContainsString('Новий пароль адміністратора m.hlushak@nerc.gov.ua', self::body($this->request('GET', '/admin/admins/m.hlushak%40nerc.gov.ua/password')));
-        $r = $this->request('POST', '/admin/admins/m.hlushak@nerc.gov.ua/password', ['new' => 'Gate-Pass-2027', 'repeat' => 'Gate-Pass-2027']);
+        self::assertStringContainsString('Новий пароль адміністратора o.hnatiuk@company.ua', self::body($this->request('GET', '/admin/admins/o.hnatiuk%40company.ua/password')));
+        $r = $this->request('POST', '/admin/admins/o.hnatiuk@company.ua/password', ['new' => 'Gate-Pass-2027', 'repeat' => 'Gate-Pass-2027']);
         self::assertSame(303, $r->getStatusCode());
         $this->request('POST', '/admin/logout');
-        $r = $this->request('POST', '/admin/login', ['username' => 'M.Hlushak@nerc.gov.ua', 'password' => 'Gate-Pass-2027']);
+        $r = $this->request('POST', '/admin/login', ['username' => 'O.Hnatiuk@company.ua', 'password' => 'Gate-Pass-2027']);
         self::assertSame('/k7f3x/admin', $r->getHeaderLine('Location'));
 
         $this->request('POST', '/admin/admins/delete', ['login' => 'operator']);
@@ -572,18 +572,18 @@ final class AdminPanelTest extends TestCase
         self::assertStringNotContainsString('name="LDAP_BASE_DN"', $html);
         self::assertStringNotContainsString('name="LDAP_VPN_GROUP_DN"', $html);
         $r = $this->request('POST', '/admin/settings/ad', ['action' => 'save', 'LDAP_SECURITY' => 'ldaps',
-            'LDAP_HOSTS' => 'ldaps://dc01.nerc.gov.ua:636', 'LDAP_DOMAIN' => 'nerc.gov.ua', 'LDAP_VPN_GROUP' => 'VPN-Users',
+            'LDAP_HOSTS' => 'ldaps://dc01.company.ua:636', 'LDAP_DOMAIN' => 'company.ua', 'LDAP_VPN_GROUP' => 'VPN-Users',
             'LDAP_CA_FILE' => '/etc/ssl/company-ca.pem']);
         self::assertSame(303, $r->getStatusCode(), self::body($r));
         $this->boot();
         $html = self::body($this->request('GET', '/admin/settings/ad'));
-        self::assertStringContainsString('value="nerc.gov.ua"', $html);
-        self::assertStringNotContainsString('DC=nerc', $html);
+        self::assertStringContainsString('value="company.ua"', $html);
+        self::assertStringNotContainsString('DC=company', $html);
         $r = $this->request('POST', '/admin/settings/ad', ['action' => 'save', 'LDAP_SECURITY' => 'ldaps',
-            'LDAP_HOSTS' => 'ldaps://dc01.nerc.gov.ua:636', 'LDAP_DOMAIN' => 'DC=nerc,DC=gov,DC=ua', 'LDAP_VPN_GROUP' => 'VPN-Users',
+            'LDAP_HOSTS' => 'ldaps://dc01.company.ua:636', 'LDAP_DOMAIN' => 'DC=company,DC=ua', 'LDAP_VPN_GROUP' => 'VPN-Users',
             'LDAP_CA_FILE' => '/etc/ssl/company-ca.pem']);
         self::assertSame(422, $r->getStatusCode());
-        self::assertStringContainsString('nerc.gov.ua', self::body($r));
+        self::assertStringContainsString('company.ua', self::body($r));
     }
 
     public function testInvalidSettingsAreNotSaved(): void
@@ -1236,13 +1236,13 @@ final class AdminPanelTest extends TestCase
             'SMTP_FROM' => 'vpn-gw@company.ua', 'SMTP_CA_FILE' => '', 'EMAIL_OTP_ENABLED' => '0', 'IT_CONTACT' => 'ІТ',
         ];
         self::assertStringContainsString('name="PORTAL_EXTERNAL_URL"', self::body($this->request('GET', '/admin/settings/mail')));
-        foreach (['http://vpn-gw.company.ua/heou', 'https://user@vpn-gw.company.ua/', 'https://vpn-gw.company.ua/a?b=1', "https://vpn-gw.company.ua/\nx"] as $bad) {
+        foreach (['http://vpn-gw.company.ua/portal', 'https://user@vpn-gw.company.ua/', 'https://vpn-gw.company.ua/a?b=1', "https://vpn-gw.company.ua/\nx"] as $bad) {
             $r = $this->request('POST', '/admin/settings/mail', $form + ['PORTAL_EXTERNAL_URL' => $bad]);
             self::assertSame(422, $r->getStatusCode(), $bad);
         }
-        $r = $this->request('POST', '/admin/settings/mail', $form + ['PORTAL_EXTERNAL_URL' => 'https://vpn-gw.nerc.gov.ua:11443/heou']);
+        $r = $this->request('POST', '/admin/settings/mail', $form + ['PORTAL_EXTERNAL_URL' => 'https://vpn-gw.company.ua:11443/portal']);
         self::assertSame(303, $r->getStatusCode(), self::body($r));
-        self::assertSame('https://vpn-gw.nerc.gov.ua:11443/heou', $this->settings()->values()['PORTAL_EXTERNAL_URL']);
+        self::assertSame('https://vpn-gw.company.ua:11443/portal', $this->settings()->values()['PORTAL_EXTERNAL_URL']);
     }
 
     public function testDisconnectNeedsLoginAndCsrf(): void
@@ -1408,7 +1408,7 @@ final class AdminPanelTest extends TestCase
     {
         @mkdir($this->tmp . '/logs', 0700, true);
         file_put_contents($this->tmp . '/logs/audit.log', json_encode(['message' => 'login_fail', 'datetime' => '2026-11-22T09:06:47+02:00', 'level_name' => 'WARNING',
-            'context' => ['event' => 'login_fail', 'category' => 'auth', 'user' => 'mhlushak', 'ip' => '172.20.2.29', 'reason' => 'bad_ip']]) . "\n");
+            'context' => ['event' => 'login_fail', 'category' => 'auth', 'user' => 'ohnatiuk', 'ip' => '192.168.100.29', 'reason' => 'bad_ip']]) . "\n");
         $this->login();
         $html = self::body($this->request('GET', '/admin/logs'));
         self::assertStringContainsString('<td class="text-nowrap event">login_fail</td>', $html);

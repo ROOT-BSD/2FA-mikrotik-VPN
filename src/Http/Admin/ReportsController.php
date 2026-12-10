@@ -57,7 +57,7 @@ final class ReportsController extends AdminController
             [$from, $to] = $this->period($this->query($request));
             $report = ActivityReport::build($this->reader, $from, $to, $this->clock->now()->format('Y-m-d H:i:s'));
             $bytes = ReportExport::xlsx($report);
-            $name = 'VPN-GW_звіт_' . $from . ($from === $to ? '' : '_' . $to) . '.xlsx';
+            $name = 'VPN-GW_report_' . $from . ($from === $to ? '' : '_' . $to) . '.xlsx';
             $this->audit->event('admin_report_export', $admin, $this->remote($request), ['from' => $from, 'to' => $to]);
             $fh = fopen('php://temp', 'w+b');
             if ($fh === false) {

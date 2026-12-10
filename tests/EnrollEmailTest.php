@@ -119,12 +119,12 @@ final class EnrollEmailTest extends TestCase
     public function testGuideLetterHasExternalAddress(): void
     {
         $this->boot(['SMTP_HOST' => 'mail.company.ua', 'SMTP_FROM' => 'vpn-gw@company.ua', 'USER_GUIDE_PDF' => $this->pdf,
-            'PORTAL_EXTERNAL_URL' => 'https://vpn-gw.nerc.gov.ua:11443/heou']);
+            'PORTAL_EXTERNAL_URL' => 'https://vpn-gw.company.ua:11443/portal']);
         $this->startEnrolment();
         $this->request('POST', ['action' => 'confirm', 'code' => $this->code(), 'email' => 'ivan@company.ua']);
         self::assertCount(1, $this->sent);
         $body = $this->sent[0]->Body;
-        self::assertStringContainsString("Адреса порталу VPN-GW: https://vpn-gw.nerc.gov.ua:11443/heou\nЗбережіть адресу в закладках і не пересилайте стороннім.\n", $body);
+        self::assertStringContainsString("Адреса порталу VPN-GW: https://vpn-gw.company.ua:11443/portal\nЗбережіть адресу в закладках і не пересилайте стороннім.\n", $body);
         self::assertStringNotContainsString('https://vpn-gw.company.ua/k7f3x/', $body, 'only the external address');
         self::assertStringNotContainsString('Доступ ззовні', $body);
     }
@@ -132,7 +132,7 @@ final class EnrollEmailTest extends TestCase
     public function testAccessLetterHasExternalAddressOnlyWhenSet(): void
     {
         $until = new \DateTimeImmutable('2026-11-23 18:00:00');
-        foreach (['https://vpn-gw.nerc.gov.ua:11443/heou' => true, '' => false] as $url => $shown) {
+        foreach (['https://vpn-gw.company.ua:11443/portal' => true, '' => false] as $url => $shown) {
             $this->sent = [];
             $cfg = TestConfig::make(['SMTP_HOST' => 'mail.company.ua', 'SMTP_FROM' => 'vpn-gw@company.ua', 'PORTAL_EXTERNAL_URL' => $url]);
             $n = new Notifier($cfg, AuditLogger::null(), function (PHPMailer $m): void {
@@ -140,7 +140,7 @@ final class EnrollEmailTest extends TestCase
             });
             $n->accessGranted('ivanenko@company.ua', 'ivanenko', '198.51.100.7', $until);
             self::assertCount(1, $this->sent);
-            self::assertSame($shown, str_contains($this->sent[0]->Body, 'Адреса порталу VPN-GW: https://vpn-gw.nerc.gov.ua:11443/heou'));
+            self::assertSame($shown, str_contains($this->sent[0]->Body, 'Адреса порталу VPN-GW: https://vpn-gw.company.ua:11443/portal'));
             self::assertStringContainsString('відкрито VPN-доступ з IP 198.51.100.7', $this->sent[0]->Body);
         }
     }

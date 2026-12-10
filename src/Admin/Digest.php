@@ -119,7 +119,7 @@ final class Digest
             $title = $period['from'] === $period['to'] ? date('d.m.Y', (int) strtotime($period['from']))
                 : date('d.m.Y', (int) strtotime($period['from'])) . '–' . date('d.m.Y', (int) strtotime($period['to']));
             $subject = "VPN-GW: дайджест за $title — входів {$report['totals']['success']}, невдалих {$report['totals']['fail']}";
-            $file = 'VPN-GW_звіт_' . $period['from'] . ($period['from'] === $period['to'] ? '' : '_' . $period['to']) . '.xlsx';
+            $file = 'VPN-GW_report_' . $period['from'] . ($period['from'] === $period['to'] ? '' : '_' . $period['to']) . '.xlsx';
             $sent = $this->notifier->digest($to, $subject, $body, ReportExport::xlsx($report), $file);
             $status = $sent > 0 ? 'sent' : 'failed';
         }

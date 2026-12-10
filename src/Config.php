@@ -255,7 +255,7 @@ final class Config
                 throw new ConfigException("$k contains control characters");
             }
         }
-        // AD domain: LDAP_DOMAIN (nerc.gov.ua) derives the UPN suffix and the base DN. The older
+        // AD domain: LDAP_DOMAIN (company.ua) derives the UPN suffix and the base DN. The older
         // explicit LDAP_UPN_SUFFIX / LDAP_BASE_DN are used only when LDAP_DOMAIN is empty.
         if ($this->v['LDAP_DOMAIN'] !== '' && !preg_match('/^(?=.{3,200}$)[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/', $this->v['LDAP_DOMAIN'])) {
             throw new ConfigException('LDAP_DOMAIN must look like company.local');
@@ -350,19 +350,19 @@ final class Config
         $this->sshHostKeys();
     }
 
-    /** AD DNS domain (nerc.gov.ua): LDAP_DOMAIN, or derived from the legacy LDAP_UPN_SUFFIX. */
+    /** AD DNS domain (company.ua): LDAP_DOMAIN, or derived from the legacy LDAP_UPN_SUFFIX. */
     public function ldapDomain(): string
     {
         return strtolower($this->v['LDAP_DOMAIN'] !== '' ? $this->v['LDAP_DOMAIN'] : ltrim($this->v['LDAP_UPN_SUFFIX'], '@'));
     }
 
-    /** "@nerc.gov.ua" — appended to the login for the LDAP bind (user@domain). */
+    /** "@company.ua" — appended to the login for the LDAP bind (user@domain). */
     public function ldapUpnSuffix(): string
     {
         return '@' . $this->ldapDomain();
     }
 
-    /** Search base: DC=nerc,DC=gov,DC=ua derived from the domain (LDAP_BASE_DN only without LDAP_DOMAIN). */
+    /** Search base: DC=company,DC=ua derived from the domain (LDAP_BASE_DN only without LDAP_DOMAIN). */
     public function ldapBaseDn(): string
     {
         if ($this->v['LDAP_DOMAIN'] === '' && trim($this->v['LDAP_BASE_DN']) !== '') {
@@ -490,10 +490,16 @@ final class Config
     public function userGuidePdf(): string
     {
         $p = trim($this->v['USER_GUIDE_PDF']);
+        if ($p !== '' && !is_file($p) && basename($p) === self::USER_GUIDE_FILE_OLD) {
+            $p = dirname($p) . '/' . self::USER_GUIDE_FILE; // renamed in 1.1.3
+        }
         return $p !== '' ? $p : dirname(__DIR__) . '/doc/' . self::USER_GUIDE_FILE;
     }
 
-    public const USER_GUIDE_FILE = 'VPN-GW_Інструкція_підключення.pdf';
+    /** The name before 1.1.3 (Cyrillic names broke in Windows ZIP tools). */
+    private const USER_GUIDE_FILE_OLD = 'VPN-GW_Інструкція_підключення.pdf';
+
+    public const USER_GUIDE_FILE = 'VPN-GW_Connection_Guide.pdf';
 
     /** @return list<string> names of routers that have their own password */
     public function routersWithOwnPassword(): array

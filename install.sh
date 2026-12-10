@@ -299,7 +299,7 @@ if [[ $CHECK_ONLY -eq 0 ]]; then
   chmod 750 "$TARGET/install.sh"
   if [[ -f "$TARGET/.env" ]]; then chown "$APP_USER:$APP_USER" "$TARGET/.env"; fi
   ok "Права на код: root:$APP_USER, для $APP_USER лише читання"
-  if [[ -f "$TARGET/doc/VPN-GW_Інструкція_підключення.pdf" ]]; then ok "Пам'ятка для користувачів (PDF) на місці"; else warn "Немає $TARGET/doc/VPN-GW_Інструкція_підключення.pdf — після реєстрації автентифікатора пам'ятку не буде надіслано"; fi
+  if [[ -f "$TARGET/doc/VPN-GW_Connection_Guide.pdf" ]]; then ok "Пам'ятка для користувачів (PDF) на місці"; else warn "Немає $TARGET/doc/VPN-GW_Connection_Guide.pdf — після реєстрації автентифікатора пам'ятку не буде надіслано"; fi
 else
   [[ -f "$TARGET/vendor/autoload.php" ]] && ok "vendor/ на місці" || warn "Залежності ще не встановлено ($TARGET/vendor)"
 fi

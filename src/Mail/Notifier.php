@@ -30,9 +30,12 @@ final class Notifier
      */
     public function userGuide(string $to, string $username, string $pdfPath, string $portalUrl): bool
     {
-        $body = "Вітаємо!\n\nMicrosoft Authenticator прив’язано до облікового запису {$username}. "
-            . "У вкладенні — пам’ятка, як підключатися до робочого VPN щоразу, коли він потрібен.\n\n"
+        // the PDF is the same for everyone and refers to the address given here («Адреса порталу VPN-GW»):
+        // PORTAL_EXTERNAL_URL from «Пошта», taken at the moment of sending
+        $body = "Вітаємо!\n\nMicrosoft Authenticator прив’язано до облікового запису {$username}.\n\n"
             . $this->addresses($portalUrl)
+            . "У вкладенні — пам’ятка, як підключатися до робочого VPN щоразу, коли він потрібен; "
+            . "адресу порталу беріть з цього листа.\n\n"
             . "Питання — до ІТ-служби: {$this->cfg->get('IT_CONTACT')}.\n\nЛист надіслано автоматично порталом VPN-GW.";
         if (!is_file($pdfPath) || !is_readable($pdfPath)) {
             $this->audit->event('mail_error', $username, null, ['subject' => 'guide', 'error' => 'guide PDF not found']);

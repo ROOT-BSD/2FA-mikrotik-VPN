@@ -24,10 +24,10 @@ use VpnGw\Tests\Support\FakeRouter;
 use VpnGw\Tests\Support\FrozenClock;
 use VpnGw\Tests\Support\TestConfig;
 
-/** PRIVATE_CLIENT_NETWORKS: logins from an allowed private network (e.g. 172.20.2.0/23). */
+/** PRIVATE_CLIENT_NETWORKS: logins from an allowed private network (e.g. 192.168.100.0/23). */
 final class PrivateClientNetworkTest extends TestCase
 {
-    private const LAN = '172.20.2.0/23';
+    private const LAN = '192.168.100.0/23';
 
     /** @var array<string, mixed> */
     private array $store = [];
@@ -75,7 +75,7 @@ final class PrivateClientNetworkTest extends TestCase
     public function testPrivateAddressIsRefusedByDefault(): void
     {
         $this->boot('');
-        $r = $this->post('/login', ['username' => 'ivanenko', 'password' => 'Correct-Horse-1'], '172.20.2.29');
+        $r = $this->post('/login', ['username' => 'ivanenko', 'password' => 'Correct-Horse-1'], '192.168.100.29');
         self::assertSame(400, $r->getStatusCode(), 'bad_ip');
     }
 
@@ -83,17 +83,17 @@ final class PrivateClientNetworkTest extends TestCase
     {
         $this->boot(self::LAN);
         $secret = (string) $this->store['__secret'];
-        $r = $this->post('/login', ['username' => 'ivanenko', 'password' => 'Correct-Horse-1'], '172.20.2.29');
+        $r = $this->post('/login', ['username' => 'ivanenko', 'password' => 'Correct-Horse-1'], '192.168.100.29');
         self::assertSame(303, $r->getStatusCode());
-        $r = $this->post('/verify', ['code' => $this->code($secret)], '172.20.2.29');
+        $r = $this->post('/verify', ['code' => $this->code($secret)], '192.168.100.29');
         self::assertSame(303, $r->getStatusCode());
-        self::assertSame('172.20.2.29', array_values($this->router->entries)[0]['address']);
+        self::assertSame('192.168.100.29', array_values($this->router->entries)[0]['address']);
     }
 
     public function testOtherPrivateNetworksStillRefused(): void
     {
         $this->boot(self::LAN);
-        foreach (['172.20.4.1', '10.0.0.5', '192.168.1.10'] as $ip) {
+        foreach (['192.168.102.1', '10.0.0.5', '192.168.1.10'] as $ip) {
             $r = $this->post('/login', ['username' => 'ivanenko', 'password' => 'Correct-Horse-1'], $ip);
             self::assertSame(400, $r->getStatusCode(), $ip);
         }
@@ -102,19 +102,19 @@ final class PrivateClientNetworkTest extends TestCase
     public function testAcceptableAddresses(): void
     {
         self::assertTrue(ClientIp::isAcceptable('203.0.113.45'));
-        self::assertFalse(ClientIp::isAcceptable('172.20.2.29'));
-        self::assertTrue(ClientIp::isAcceptable('172.20.3.254', [self::LAN]), '/23 covers .2 and .3');
-        self::assertFalse(ClientIp::isAcceptable('172.20.4.1', [self::LAN]));
+        self::assertFalse(ClientIp::isAcceptable('192.168.100.29'));
+        self::assertTrue(ClientIp::isAcceptable('192.168.101.254', [self::LAN]), '/23 covers .2 and .3');
+        self::assertFalse(ClientIp::isAcceptable('192.168.102.1', [self::LAN]));
         self::assertFalse(ClientIp::isAcceptable('127.0.0.1', ['127.0.0.0/8']), 'loopback never');
         self::assertFalse(ClientIp::isAcceptable('0.0.0.0', ['0.0.0.0/8']));
-        self::assertFalse(ClientIp::isAcceptable('172.20.2.0/23', [self::LAN]), 'a network is not an address');
-        $server = ['REMOTE_ADDR' => '127.0.0.1', 'HTTP_X_FORWARDED_FOR' => '172.20.2.29'];
-        self::assertSame('172.20.2.29', ClientIp::resolve($server, ['127.0.0.1'], [self::LAN]), 'via trusted proxy');
+        self::assertFalse(ClientIp::isAcceptable('192.168.100.0/23', [self::LAN]), 'a network is not an address');
+        $server = ['REMOTE_ADDR' => '127.0.0.1', 'HTTP_X_FORWARDED_FOR' => '192.168.100.29'];
+        self::assertSame('192.168.100.29', ClientIp::resolve($server, ['127.0.0.1'], [self::LAN]), 'via trusted proxy');
     }
 
     public function testInvalidNetworksAreRejected(): void
     {
-        foreach (['172.20.2.0', '172.20.2.0/33', '0.0.0.0/0', '10.0.0.0/4', 'lan'] as $bad) {
+        foreach (['192.168.100.0', '192.168.100.0/33', '0.0.0.0/0', '10.0.0.0/4', 'lan'] as $bad) {
             try {
                 TestConfig::make(['PRIVATE_CLIENT_NETWORKS' => $bad]);
                 self::fail("accepted $bad");
@@ -122,6 +122,6 @@ final class PrivateClientNetworkTest extends TestCase
                 self::assertTrue(true);
             }
         }
-        self::assertSame(['172.20.2.0/23', '10.10.0.0/16'], TestConfig::make(['PRIVATE_CLIENT_NETWORKS' => '172.20.2.0/23, 10.10.0.0/16'])->list('PRIVATE_CLIENT_NETWORKS'));
+        self::assertSame(['192.168.100.0/23', '10.10.0.0/16'], TestConfig::make(['PRIVATE_CLIENT_NETWORKS' => '192.168.100.0/23, 10.10.0.0/16'])->list('PRIVATE_CLIENT_NETWORKS'));
     }
 }

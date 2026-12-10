@@ -12,7 +12,7 @@ namespace VpnGw\Admin;
  *            . _ - and spaces (o.ivanenko = oivanenko);
  * - translit: the same after folding Ukrainian transliteration variants (г: g/h, х: kh/h,
  *            й/і/и: y/i/j, я/ю/є: ya/ia/ja…, ц/ч: ts/ch/c, щ: shch/sch, doubled consonants):
- *            mglushak = mhlushak, hryhorenko = grigorenko;
+ *            ognatiuk = ohnatiuk, hryhorenko = grigorenko;
  * - partial: one contains the other, both at least 4 characters (ivanenko ⊂ ivanenko2);
  * - close:   one letter differs (added, removed or replaced), both at least 5 characters.
  *

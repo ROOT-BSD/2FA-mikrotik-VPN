@@ -72,23 +72,23 @@ final class VpnCredentialsTest extends TestCase
     {
         self::assertSame('exact', VpnAccounts::kind('ivanenko', 'Ivanenko'));
         self::assertSame('similar', VpnAccounts::kind('o.ivanenko', 'oivanenko'));
-        self::assertSame('similar', VpnAccounts::kind('ivanenko', 'NERC\\ivanenko'));
-        self::assertSame('similar', VpnAccounts::kind('ivanenko', 'ivanenko@nerc.gov.ua'));
+        self::assertSame('similar', VpnAccounts::kind('ivanenko', 'COMPANY\\ivanenko'));
+        self::assertSame('similar', VpnAccounts::kind('ivanenko', 'ivanenko@company.ua'));
         self::assertSame('partial', VpnAccounts::kind('ivanenko', 'ivanenko2'));
         self::assertSame('partial', VpnAccounts::kind('ivanenko_o', 'ivanenko'));
-        self::assertSame('translit', VpnAccounts::kind('mhlushak', 'mglushak'), 'г: h / g');
+        self::assertSame('translit', VpnAccounts::kind('ohnatiuk', 'ognatiuk'), 'г: h / g');
         self::assertSame('translit', VpnAccounts::kind('hryhorenko', 'grigorenko'));
         self::assertSame('translit', VpnAccounts::kind('kharchenko', 'harchenko'));
         self::assertSame('translit', VpnAccounts::kind('yatsenko', 'iatsenko'));
         self::assertSame('translit', VpnAccounts::kind('tkachenko', 'tkatchenko'));
         self::assertSame('translit', VpnAccounts::kind('shchur', 'schur'));
         self::assertSame('translit', VpnAccounts::kind('hanna', 'gana'));
-        self::assertSame('translit', VpnAccounts::kind('m.hlushak', 'MGlushak'));
-        self::assertSame('partial', VpnAccounts::kind('mhlushak', 'mglushak2'));
+        self::assertSame('translit', VpnAccounts::kind('o.hnatiuk', 'OGnatiuk'));
+        self::assertSame('partial', VpnAccounts::kind('ohnatiuk', 'ognatiuk2'));
         self::assertSame('close', VpnAccounts::kind('ivanenko', 'ivanenco'));
         self::assertSame('close', VpnAccounts::kind('petrenko', 'petrnko'), 'a missing letter');
         self::assertNull(VpnAccounts::kind('ivan', 'ivas'), 'too short for one-letter match');
-        self::assertNull(VpnAccounts::kind('mhlushak', 'shevchenko'));
+        self::assertNull(VpnAccounts::kind('ohnatiuk', 'shevchenko'));
         self::assertNull(VpnAccounts::kind('ivan', 'petrenko'));
         self::assertNull(VpnAccounts::kind('abc', 'abcd'), 'too short for a partial match');
 

@@ -1,7 +1,7 @@
 {
     "name": "company/vpn-gw",
     "description": "VPN-GW: two-factor Dynamic Knocking portal for MikroTik L2TP/IPsec VPN",
-    "version": "1.1.1",
+    "version": "1.1.5",
     "type": "project",
     "license": "proprietary",
     "require": {
@@ -18,7 +18,7 @@
         "evilfreelancer/routeros-api-php": "^1.5",
         "monolog/monolog": "^3.0",
         "paragonie/constant_time_encoding": "^2.6 || ^3.0",
-        "phpmailer/phpmailer": "^6.9",
+        "phpmailer/phpmailer": "^7.4",
         "psr/clock": "^1.0",
         "slim/psr7": "^1.6",
         "slim/slim": "^4.12",

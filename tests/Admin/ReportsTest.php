@@ -136,7 +136,7 @@ final class ReportsTest extends TestCase
         $reader = $this->writeLogs();
         $db = Database::inMemory();
         $clock = new FrozenClock((int) strtotime('2026-12-02 07:30:00'));
-        (new AdminAuth($db, $clock))->setPassword('m.hlushak@nerc.gov.ua', 'Digest-Pass-2026');
+        (new AdminAuth($db, $clock))->setPassword('o.hnatiuk@company.ua', 'Digest-Pass-2026');
         (new AdminAuth($db, $clock))->setPassword('admin', 'Digest-Pass-2026');
         $sent = [];
         $mk = function (array $cfg) use ($db, $reader, $clock, &$sent): Digest {
@@ -147,8 +147,8 @@ final class ReportsTest extends TestCase
         };
         self::assertSame('not_due', $mk(['DIGEST_SCHEDULE' => 'off'])->run()['status']);
 
-        $d = $mk(['DIGEST_SCHEDULE' => 'daily', 'DIGEST_RECIPIENTS' => 'security@company.ua, M.Hlushak@nerc.gov.ua']);
-        self::assertSame(['m.hlushak@nerc.gov.ua', 'security@company.ua'], $d->recipients(), 'admins’ e-mails + extra, no repeats');
+        $d = $mk(['DIGEST_SCHEDULE' => 'daily', 'DIGEST_RECIPIENTS' => 'security@company.ua, O.Hnatiuk@company.ua']);
+        self::assertSame(['o.hnatiuk@company.ua', 'security@company.ua'], $d->recipients(), 'admins’ e-mails + extra, no repeats');
         $r = $d->run();
         self::assertSame('sent', $r['status']);
         self::assertSame(['anchor' => '2026-12-02', 'from' => '2026-12-01', 'to' => '2026-12-01'], $r['period']);
@@ -159,7 +159,7 @@ final class ReportsTest extends TestCase
         self::assertStringContainsString('203.0.113.5', $sent[0]->Body);
         $att = $sent[0]->getAttachments();
         self::assertCount(1, $att);
-        self::assertSame('VPN-GW_звіт_2026-12-01.xlsx', $att[0][2]);
+        self::assertSame('VPN-GW_report_2026-12-01.xlsx', $att[0][2]);
         self::assertSame("PK\x03\x04", substr($att[0][0], 0, 4));
         self::assertSame('2026-12-02', $db->meta(Digest::META_LAST));
 
@@ -168,7 +168,7 @@ final class ReportsTest extends TestCase
         self::assertSame([], $sent);
         self::assertSame('sent', $d->run($d->manualPeriod(), 'admin')['status'], '«Надіслати зараз» ignores the mark');
 
-        $db->deleteAdmin('m.hlushak@nerc.gov.ua');
+        $db->deleteAdmin('o.hnatiuk@company.ua');
         $db->setMeta(Digest::META_LAST, '', '2026-12-01 00:00:00');
         self::assertSame('no_recipients', $mk(['DIGEST_SCHEDULE' => 'daily'])->run()['status']);
         self::assertSame('2026-12-02', $db->meta(Digest::META_LAST), 'not retried every hour');

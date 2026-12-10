@@ -14,25 +14,25 @@ final class LdapDomainTest extends TestCase
     /** @return array<string, string> */
     private static function domainOnly(): array
     {
-        return ['LDAP_DOMAIN' => 'NERC.gov.ua', 'LDAP_VPN_GROUP' => 'VPN-Users',
+        return ['LDAP_DOMAIN' => 'COMPANY.ua', 'LDAP_VPN_GROUP' => 'VPN-Users',
             'LDAP_UPN_SUFFIX' => '', 'LDAP_BASE_DN' => '', 'LDAP_VPN_GROUP_DN' => ''];
     }
 
     public function testDomainDerivesUpnAndBaseDn(): void
     {
         $c = TestConfig::make(self::domainOnly());
-        self::assertSame('nerc.gov.ua', $c->ldapDomain());
-        self::assertSame('@nerc.gov.ua', $c->ldapUpnSuffix());
-        self::assertSame('DC=nerc,DC=gov,DC=ua', $c->ldapBaseDn());
+        self::assertSame('company.ua', $c->ldapDomain());
+        self::assertSame('@company.ua', $c->ldapUpnSuffix());
+        self::assertSame('DC=company,DC=ua', $c->ldapBaseDn());
         self::assertSame('VPN-Users', $c->ldapGroupName());
         self::assertNull($c->ldapGroupDn());
     }
 
     public function testDomainWinsOverStaleDnValues(): void
     {
-        $c = TestConfig::make(['LDAP_DOMAIN' => 'nerc.gov.ua', 'LDAP_VPN_GROUP' => 'VPN-Users']); // .env still has company.local DNs
-        self::assertSame('DC=nerc,DC=gov,DC=ua', $c->ldapBaseDn());
-        self::assertSame('@nerc.gov.ua', $c->ldapUpnSuffix());
+        $c = TestConfig::make(['LDAP_DOMAIN' => 'company.ua', 'LDAP_VPN_GROUP' => 'VPN-Users']); // .env still has company.local DNs
+        self::assertSame('DC=company,DC=ua', $c->ldapBaseDn());
+        self::assertSame('@company.ua', $c->ldapUpnSuffix());
         self::assertNull($c->ldapGroupDn());
     }
 
@@ -50,10 +50,10 @@ final class LdapDomainTest extends TestCase
     {
         return [
             'no domain at all' => [['LDAP_DOMAIN' => '', 'LDAP_UPN_SUFFIX' => '', 'LDAP_BASE_DN' => '']],
-            'domain without dot' => [['LDAP_DOMAIN' => 'nerc']],
-            'domain with DN syntax' => [['LDAP_DOMAIN' => 'DC=nerc,DC=gov,DC=ua']],
-            'no group' => [['LDAP_DOMAIN' => 'nerc.gov.ua', 'LDAP_VPN_GROUP' => '', 'LDAP_VPN_GROUP_DN' => '']],
-            'group with filter chars' => [['LDAP_DOMAIN' => 'nerc.gov.ua', 'LDAP_VPN_GROUP' => 'VPN*)(cn=*']],
+            'domain without dot' => [['LDAP_DOMAIN' => 'company']],
+            'domain with DN syntax' => [['LDAP_DOMAIN' => 'DC=company,DC=ua']],
+            'no group' => [['LDAP_DOMAIN' => 'company.ua', 'LDAP_VPN_GROUP' => '', 'LDAP_VPN_GROUP_DN' => '']],
+            'group with filter chars' => [['LDAP_DOMAIN' => 'company.ua', 'LDAP_VPN_GROUP' => 'VPN*)(cn=*']],
         ];
     }
 
@@ -67,12 +67,12 @@ final class LdapDomainTest extends TestCase
 
     public function testUsernameFormats(): void
     {
-        self::assertSame('ivanenko', LdapAuthenticator::normalizeUsername('Ivanenko', 'nerc.gov.ua'));
-        self::assertSame('ivanenko', LdapAuthenticator::normalizeUsername(' ivanenko@NERC.gov.ua ', 'nerc.gov.ua'));
-        self::assertSame('ivanenko@evil.com', LdapAuthenticator::normalizeUsername('ivanenko@evil.com', 'nerc.gov.ua'),
+        self::assertSame('ivanenko', LdapAuthenticator::normalizeUsername('Ivanenko', 'company.ua'));
+        self::assertSame('ivanenko', LdapAuthenticator::normalizeUsername(' ivanenko@COMPANY.ua ', 'company.ua'));
+        self::assertSame('ivanenko@evil.com', LdapAuthenticator::normalizeUsername('ivanenko@evil.com', 'company.ua'),
             'another domain is not stripped, so it fails validation');
-        self::assertFalse(LdapAuthenticator::isValidUsername(LdapAuthenticator::normalizeUsername('ivanenko@evil.com', 'nerc.gov.ua')));
-        self::assertSame('a@b', LdapAuthenticator::normalizeUsername('a@b@nerc.gov.ua', 'nerc.gov.ua'));
+        self::assertFalse(LdapAuthenticator::isValidUsername(LdapAuthenticator::normalizeUsername('ivanenko@evil.com', 'company.ua')));
+        self::assertSame('a@b', LdapAuthenticator::normalizeUsername('a@b@company.ua', 'company.ua'));
         self::assertFalse(LdapAuthenticator::isValidUsername('a@b'));
     }
 }
