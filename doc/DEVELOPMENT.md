@@ -1,6 +1,6 @@
 # VPN-GW: посібник розробника
 
-**Версія документа 5.0 · 10.12.2026 · відповідає коду VPN-GW 1.1.5** · Супровідні документи: `INSTALL_GUIDE.md` (встановлення), `ADMIN_GUIDE.md` (панель адміністратора), `USER_GUIDE.md` (для співробітників), `VPN-GW_How_It_Works.docx` (огляд), `CHANGELOG.md`
+**Версія документа 5.0 · 12.12.2026 · відповідає коду VPN-GW 1.3.0** · Супровідні документи: `INSTALL_GUIDE.md` (встановлення), `ADMIN_GUIDE.md` (панель адміністратора), `USER_GUIDE.md` (для співробітників), `VPN-GW_How_It_Works.docx` (огляд), `CHANGELOG.md`
 
 Документ описує архітектуру і внутрішню будову реалізованого порталу: де що лежить, як працює кожен модуль, які рішення безпеки закладено і як вносити зміни. Код — у репозиторії; тут лише ключові фрагменти.
 
@@ -71,7 +71,7 @@ src/
 templates/                 layout, login, mfa, result, message, enroll_login, enroll_qr, admin_*
 bin/                       bootstrap, migrate, cleanup, unlock, totp-reset, mt-check,
                            admin, settings, agent (root), agent-helper, restore (root)
-deploy/                    apache, php-fpm, systemd, logrotate, nftables, mikrotik (*.rsc)
+deploy/                    apache, php-fpm, systemd, logrotate, nftables, mikrotik (*.rsc), freebsd / linux (install-*.sh, vpngw-ssh, vpngw-fw)
 tests/                     PHPUnit 11: unit + наскрізні HTTP-сценарії (Support/ — фейки)
 doc/                      QUICKSTART.md, INSTALL_GUIDE.md, ADMIN_GUIDE.md, DEVELOPMENT.md, USER_GUIDE.md
 ```
@@ -256,7 +256,7 @@ interface RouterOsClient {
   | drop | `/ppp active remove [find name="U"]`, `/ip ipsec active-peers remove [find remote-address=IP]` |
 
   Значення **не екрануються, а перевіряються за білим списком** (`list`/`user` — `[A-Za-z0-9_.-]`, коментар — `[A-Za-z0-9 _.:-]`, IP — IPv4, timeout — `\d{1,3}:\d\d:\d\d`, id — `\*[0-9A-F]+`); інакше `RouterOsException` і команда не надсилається. Будь-який вивід команд add/set/remove — повідомлення про помилку RouterOS. До логіна додається `+cet` (без кольорів і визначення терміналу).
-- **Ключ хоста SSH**: `hostKeyFingerprint()` (SHA-256, як `ssh-keygen -lf`) перевіряється **до** входу. Немає збереженого ключа → відмова (портал); `RouterOsFactory::fromConfig($cfg, trustOnFirstUse: true)` — лише для кнопки «Перевірити MikroTik», яка показує і зберігає відбиток у `MT_SSH_HOSTKEYS`. Ключ не збігається → відмова «host key CHANGED». Зміна адреси/порту або «скинути» в панелі видаляє збережений ключ (`SettingsController::readHostKeys`).
+- **Ключ хоста SSH**: `hostKeyFingerprint()` (SHA-256, як `ssh-keygen -lf`) перевіряється **до** входу. Немає збереженого ключа → відмова (портал); `RouterOsFactory::fromConfig($cfg, trustOnFirstUse: true)` — лише для кнопки «Перевірити VPN сервер», яка показує і зберігає відбиток у `MT_SSH_HOSTKEYS`. Ключ не збігається → відмова «host key CHANGED». Зміна адреси/порту або «скинути» в панелі видаляє збережений ключ (`SettingsController::readHostKeys`).
 - `AccessGranter::grant` — під `flock()`; для кожного маршрутизатора: знайти → оновити timeout або додати. Помилка одного маршрутизатора не зупиняє інші; наприкінці — `RouterOsException` (користувач бачить «Тимчасова помилка»), подробиці — подія `mt_error`. Записує видачу в таблицю `grants`.
 - `revoke` — видаляє запис, розриває PPP-сесію і IPsec active-peer (видалення запису саме по собі вже встановлений тунель не рве).
 - Коментар у MikroTik: `User: <лише [A-Za-z0-9._-]> via VPN-2FA`. IP перед записом перевіряється ще раз (публічна IPv4).
@@ -386,7 +386,9 @@ composer install && composer test && composer stan && composer audit
 - systemd: `vpn-gw-cleanup.timer`, `vpn-gw-agent.{service,path,timer}`;
 - logrotate: початкова версія, далі файл веде агент;
 - nftables;
-- скрипти RouterOS 6/7: drop-правила створюються вимкненими.
+- скрипти RouterOS 6/7: drop-правила створюються вимкненими;
+- FreeBSD: `vpngw-ssh` (ForceCommand; розбирає лише фіксовані команди `SshClient`; ідентифікатор запису — IP у hex) і `vpngw-fw` (root через sudo; ipfw або pf). Тест — `tests/Deploy/FreeBsdScriptsTest.php`: справжній `SshClient` проти скриптів із заглушками ipfw/pfctl. `install-freebsd.sh` — встановлення на FreeBSD: шляхи і firewall з `/etc/rc.conf` (`sysrc`), зміни у файлах лише між маркерами `# >>> vpngw-portal` / `# <<< vpngw-portal` з копією `*.vpngw-bak.*`, перевірка `sshd -t` / `pfctl -nf` / `visudo -c` з відкатом, `--uninstall`.
+- «Інші VPN» (1.3.0): запис у `ROUTERS` з полем `"os": "linux" | "freebsd"` (без поля — `routeros`, MikroTik). Для таких записів `transport` — лише `ssh`, `version` не потрібна (зберігається як 7), `SshClient` входить з ім'ям як є (без «+cet», параметр `exactLogin`). Панель: `/admin/other-vpn` (`SettingsController::otherVpn`, шаблон `admin_other_vpn.php`), форма `/admin/routers/add?os=freebsd`; «Відключити» / «Видалити» повертають на сторінку свого виду. Linux: `deploy/linux/install-linux.sh`, `vpngw-fw` з `FW=nft` (таблиця `inet vpngw`, набір `allowed`), `vpngw-ssh` блокує через `flock` замість `lockf`; копії `vpngw-ssh` / `vpngw-fw` у `deploy/linux` мають збігатися з `deploy/freebsd` (тест).
 
 ---
 

@@ -50,7 +50,7 @@ final class DashboardController extends AdminController
             }
             $unconfirmed = array_filter($this->cfg->activeRouters(), fn ($r) => $r['transport'] === 'ssh' && !isset($this->cfg->sshHostKeys()[$r['name']]));
             if ($unconfirmed !== []) {
-                $warnings[] = 'SSH-ключ не підтверджено для: ' . implode(', ', array_column($unconfirmed, 'name')) . ' — MikroTik → «Перевірити MikroTik».';
+                $warnings[] = 'SSH-ключ не підтверджено для: ' . implode(', ', array_column($unconfirmed, 'name')) . ' — «Підключення» → «Перевірити VPN сервер».';
             }
             if ($this->cfg->get('SMTP_HOST') === '') {
                 $warnings[] = 'Пошту вимкнено: користувачі не отримують сповіщень про відкриття доступу.';

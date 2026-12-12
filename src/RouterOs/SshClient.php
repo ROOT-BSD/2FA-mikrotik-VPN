@@ -29,14 +29,16 @@ final class SshClient implements RouterOsClient
         #[\SensitiveParameter] private readonly string $keyPassphrase,
         private readonly ?string $pinnedFingerprint,
         private readonly bool $trustOnFirstUse = false,
+        private readonly bool $exactLogin = false,
     ) {
     }
 
+    /** @param bool $exactLogin Linux / FreeBSD server («Інші VPN»): log in with the name as is, no «+cet» */
     public static function create(string $name, string $host, int $port, string $user, string $password, string $privateKey,
-        string $keyPassphrase, ?string $pinned, bool $trustOnFirstUse = false): self
+        string $keyPassphrase, ?string $pinned, bool $trustOnFirstUse = false, bool $exactLogin = false): self
     {
         return new self($name, static fn (): SshSession => new PhpseclibSession($host, $port), $user, $password, $privateKey,
-            $keyPassphrase, $pinned, $trustOnFirstUse);
+            $keyPassphrase, $pinned, $trustOnFirstUse, $exactLogin);
     }
 
     public function name(): string
@@ -173,14 +175,15 @@ final class SshClient implements RouterOsClient
         if ($this->pinnedFingerprint === null) {
             if (!$this->trustOnFirstUse) {
                 $session->disconnect();
-                throw new RouterOsException('SSH host key is not confirmed yet: admin panel → MikroTik → «Перевірити MikroTik»');
+                throw new RouterOsException('SSH host key is not confirmed yet: admin panel → «Підключення» → «Перевірити VPN сервер»');
             }
         } elseif (!hash_equals($this->pinnedFingerprint, $fp)) {
             $session->disconnect();
             throw new RouterOsException("SSH host key CHANGED (expected {$this->pinnedFingerprint}, got $fp). Possible impostor; if the router was really replaced, reset the key in the admin panel");
         }
-        // "+cet": no colours, dumb terminal, no capability detection — clean output for automation.
-        $login = str_contains($this->user, '+') ? $this->user : $this->user . '+cet';
+        // "+cet": no colours, dumb terminal, no capability detection — clean output for automation
+        // (RouterOS only; a Linux / FreeBSD server gets the name as is).
+        $login = $this->exactLogin || str_contains($this->user, '+') ? $this->user : $this->user . '+cet';
         if (!$session->login($login, $this->password, $this->privateKey, $this->keyPassphrase)) {
             $session->disconnect();
             throw new RouterOsException('SSH login failed (user, password or key)');

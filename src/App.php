@@ -64,6 +64,7 @@ final class App
         $app->post('/admin/admins/delete', fn ($rq, $rs) => $admins()->delete($rq, $rs));
         $app->map(['GET', 'POST'], '/admin/admins/{login:[a-z0-9][a-z0-9._+@-]{1,253}}/password', fn ($rq, $rs, array $a) => $admins()->password($rq, $rs, (string) $a['login']));
         $app->map(['GET', 'POST'], '/admin/routers/add', fn ($rq, $rs) => $settings()->router($rq, $rs, null));
+        $app->map(['GET', 'POST'], '/admin/other-vpn', fn ($rq, $rs) => $settings()->otherVpn($rq, $rs));
         $app->map(['GET', 'POST'], '/admin/routers/edit/{name:[A-Za-z0-9_-]{1,32}}', fn ($rq, $rs, array $a) => $settings()->router($rq, $rs, (string) $a['name']));
         $app->map(['GET', 'POST'], '/admin/settings/{section:[a-z]+}', fn ($rq, $rs, array $a) => $settings()->handle($rq, $rs, (string) $a['section']));
         $app->get('/admin/logs', fn ($rq, $rs) => $logs()->show($rq, $rs));

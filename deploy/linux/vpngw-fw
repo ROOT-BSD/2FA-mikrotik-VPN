@@ -1,0 +1,64 @@
+#!/bin/sh
+# /usr/local/sbin/vpngw-fw — the only way vpngw-ssh changes the firewall (runs as root via sudo).
+# Accepts exactly: add <IPv4> | del <IPv4> | list
+# Firewall: FW=auto — Linux: nftables (set "allowed" in table inet vpngw); FreeBSD: pf if loaded and
+# enabled, else ipfw (table vpngw). Or set FW=ipfw / FW=pf / FW=nft.
+PATH=/bin:/usr/bin:/sbin:/usr/sbin
+FW=auto
+TABLE=vpngw
+NFT_FILE=/etc/vpngw/vpngw.nft                      # Linux: the table with the set and the drop rule
+
+valid_ip() {
+    echo "$1" | grep -Eqx '((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+}
+
+if [ "$FW" = auto ] && [ "$(uname -s)" = Linux ]; then
+    FW=nft
+elif [ "$FW" = auto ]; then
+    if kldstat -q -m pf && pfctl -s info 2>/dev/null | grep -q '^Status: Enabled'; then
+        FW=pf
+    elif kldstat -q -m ipfw; then
+        FW=ipfw
+    else
+        echo "neither pf nor ipfw is active" >&2; exit 1
+    fi
+fi
+
+case "$1" in
+add|del) [ $# -eq 2 ] && valid_ip "$2" || { echo "bad address" >&2; exit 64; } ;;
+list)    [ $# -eq 1 ] || exit 64 ;;
+*)       echo "usage: vpngw-fw add <ip> | del <ip> | list" >&2; exit 64 ;;
+esac
+
+case "$FW:$1" in
+ipfw:add)
+    ipfw -q table $TABLE add "$2" 2>/dev/null          # "already exists" is fine
+    ipfw table $TABLE list | grep -q "^$2/32 " || { echo "ipfw: cannot add $2" >&2; exit 1; } ;;
+ipfw:del)
+    ipfw -q table $TABLE delete "$2" 2>/dev/null ;;
+ipfw:list)
+    ipfw table $TABLE list | sed -En 's#^([0-9.]+)/32 .*#\1#p' ;;
+pf:add)
+    pfctl -q -t $TABLE -T add "$2" || exit 1 ;;
+pf:del)
+    pfctl -q -t $TABLE -T delete "$2" 2>/dev/null
+    pfctl -q -k "$2" 2>/dev/null                        # pf is stateful: cut existing sessions now
+    ;;
+pf:list)
+    pfctl -q -t $TABLE -T show | sed -En 's#^[[:space:]]*([0-9.]+)$#\1#p' ;;
+nft:*)
+    # the table disappears after "systemctl restart nftables" (flush ruleset): load it again
+    if ! nft list set inet vpngw allowed >/dev/null 2>&1; then
+        [ -f "$NFT_FILE" ] && nft -f "$NFT_FILE" || { echo "nft: table inet vpngw is missing ($NFT_FILE)" >&2; exit 1; }
+    fi
+    case "$1" in
+    add)  nft add element inet vpngw allowed "{ $2 }" || exit 1 ;;
+    del)  nft delete element inet vpngw allowed "{ $2 }" 2>/dev/null
+          command -v conntrack >/dev/null 2>&1 && conntrack -D -s "$2" >/dev/null 2>&1
+          ;;
+    list) nft list set inet vpngw allowed | tr -s ' ,{}\t' '\n\n\n\n\n' | grep -Ex '([0-9]{1,3}\.){3}[0-9]{1,3}' ;;
+    esac
+    ;;
+esac
+[ "$1" = list ] || logger -t vpngw "$FW $1 $2"
+exit 0

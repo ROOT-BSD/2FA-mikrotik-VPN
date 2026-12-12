@@ -30,7 +30,7 @@ $stateBadge = ['queued' => 'bg-secondary', 'running' => 'bg-primary', 'ok' => 'b
 <?php $off = count(array_filter($routers, static fn ($r) => $r['disabled'])); ?>
     <div class="col-6 col-md-3 mb-3"><a href="#grants" class="tile-link d-block h-100 text-decoration-none text-reset" title="Останні видачі доступу"><div class="card text-center p-3 h-100 shadow-sm"><h2><?= $e($active) ?></h2><div class="text-muted">Активних доступів зараз</div></div></a></div>
     <div class="col-6 col-md-3 mb-3"><a href="<?= $e($base) ?>/admin/authenticators" class="tile-link d-block h-100 text-decoration-none text-reset" title="Зареєстровані автентифікатори"><div class="card text-center p-3 h-100 shadow-sm"><h2><?= $e($enrolled) ?></h2><div class="text-muted">Зареєстрованих автентифікаторів</div></div></a></div>
-    <div class="col-6 col-md-3 mb-3"><a href="<?= $e($base) ?>/admin/settings/mikrotik" class="tile-link d-block h-100 text-decoration-none text-reset" title="Підключення до MikroTik"><div class="card text-center p-3 h-100 shadow-sm"><h2><?= $e(count($routers) - $off) ?></h2><div class="text-muted">Маршрутизаторів MikroTik<?= $off > 0 ? '<br><span class="small">+ ' . $e($off) . ' відключено</span>' : '' ?></div></div></a></div>
+    <div class="col-6 col-md-3 mb-3"><a href="<?= $e($base) ?>/admin/settings/mikrotik" class="tile-link d-block h-100 text-decoration-none text-reset" title="Підключення"><div class="card text-center p-3 h-100 shadow-sm"><h2><?= $e(count($routers) - $off) ?></h2><div class="text-muted">VPN-серверів (MikroTik та інші)<?= $off > 0 ? '<br><span class="small">+ ' . $e($off) . ' відключено</span>' : '' ?></div></div></a></div>
     <div class="col-6 col-md-3 mb-3"><a href="<?= $e($base) ?>/admin/update" class="tile-link d-block h-100 text-decoration-none text-reset" title="Оновлення"><div class="card text-center p-3 h-100 shadow-sm"><h2><?= $e($version) ?></h2><div class="text-muted">Версія VPN-GW</div></div></a></div>
 </div>
 
@@ -40,7 +40,7 @@ $stateBadge = ['queued' => 'bg-secondary', 'running' => 'bg-primary', 'ok' => 'b
             <div class="card-header">Підключення</div>
             <div class="card-body">
                 <table class="table table-sm mb-0">
-                    <tr><th class="label-col">MikroTik</th><td><?php foreach ($routers as $r): ?><?= $r['disabled'] ? '<span class="text-muted">' : '' ?><?= $e($r['name']) ?> — <?= $e($r['host']) ?>:<?= $e($r['port']) ?> (v<?= $e($r['version']) ?>, <?= $r['transport'] === 'ssh' ? 'SSH' : 'API' ?>)<?= $r['disabled'] ? ' — відключено</span>' : '' ?><br><?php endforeach ?></td></tr>
+                    <tr><th class="label-col">Підключення</th><td><?php foreach ($routers as $r): ?><?= $r['disabled'] ? '<span class="text-muted">' : '' ?><?= $e($r['name']) ?> — <?= $e($r['host']) ?>:<?= $e($r['port']) ?> (<?= ($r['os'] ?? 'routeros') === 'routeros' ? 'RouterOS ' . $e($r['version']) . ', ' . ($r['transport'] === 'ssh' ? 'SSH' : 'API') : $e(['linux' => 'Linux', 'freebsd' => 'FreeBSD'][$r['os']] ?? $r['os']) . ', SSH' ?>)<?= $r['disabled'] ? ' — відключено</span>' : '' ?><br><?php endforeach ?></td></tr>
                     <tr><th>AD</th><td><?= $e(implode(', ', $ldapHosts)) ?></td></tr>
                     <tr><th>Пошта</th><td><?= $smtp === '' ? '<span class="text-muted">вимкнено</span>' : $e($smtp) ?></td></tr>
                     <tr><th>Журнал</th><td><code><?= $e($logPath) ?></code></td></tr>

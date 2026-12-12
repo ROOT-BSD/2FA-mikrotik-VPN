@@ -167,7 +167,8 @@ final class SettingsController extends AdminController
                 return $this->redirect($response, '/admin/settings/mikrotik');
             }
             if ($request->getMethod() !== 'POST') {
-                return $this->routerPage($response, $current);
+                $q = $request->getQueryParams();
+                return $this->routerPage($response, $current, ['os' => is_string($q['os'] ?? null) ? $q['os'] : '']);
             }
             $action = $this->field($request, 'action', 32);
             $body = $this->body($request);
@@ -178,7 +179,8 @@ final class SettingsController extends AdminController
                     'section' => 'mikrotik_lists', 'result' => $current['name'] . ':' . (in_array($current['name'], $found['routers'], true) ? 'ok' : 'fail'),
                 ]);
                 $errors = array_values(array_filter($found['errors'], static fn (array $e): bool => $e['name'] === $current['name']));
-                return $this->routerPage($response, $current, ['mtLists' => $found, 'results' => $errors === [] ? null : $errors, 'posted' => $posted]);
+                return $this->routerPage($response, $current, ['mtLists' => $found, 'results' => $errors === [] ? null : $errors, 'posted' => $posted,
+                    'os' => $posted['os'] ?? '']);
             }
             if ($action !== 'save') {
                 return $response->withStatus(400);
@@ -188,7 +190,7 @@ final class SettingsController extends AdminController
     }
 
     /**
-     * @param array{name: string, host: string, version: int, port: int, transport: string, user: string, list: string, disabled: bool}|null $current
+     * @param array{name: string, host: string, version: int, port: int, transport: string, user: string, list: string, disabled: bool, os: string}|null $current
      * @param array<string, string> $posted
      */
     private function saveRouter(Request $request, Response $response, string $admin, ?array $current, array $posted): Response
@@ -199,12 +201,14 @@ final class SettingsController extends AdminController
                 ? array_merge($posted, ['orig' => $r['name'], 'disabled' => $r['disabled'] ? '1' : ''])
                 : ['name' => $r['name'], 'host' => $r['host'], 'version' => (string) $r['version'], 'port' => (string) $r['port'],
                     'transport' => $r['transport'], 'user' => $r['user'], 'list' => $r['list'], 'orig' => $r['name'],
-                    'disabled' => $r['disabled'] ? '1' : ''];
+                    'disabled' => $r['disabled'] ? '1' : '', 'os' => $r['os']];
         }
         if ($current === null) {
             $rows[] = array_merge($posted, ['orig' => '', 'disabled' => '']);
         }
         $name = trim($posted['name'] ?? '');
+        $os = self::postedOs($posted, $current);
+        $home = self::homeFor($os);
         $changes = [];
         try {
             if ($name === '' || preg_match('/^[A-Za-z0-9_-]{1,32}$/', $name) !== 1) {
@@ -222,40 +226,102 @@ final class SettingsController extends AdminController
             }
             if ($changes === []) {
                 $this->flash('Змін немає.', 'info');
-                return $this->redirect($response, '/admin/settings/mikrotik');
+                return $this->redirect($response, $home);
             }
             $candidate = $this->cfg->withPanelValues($changes);
             $this->panelChecks($candidate, array_keys($changes));
         } catch (ConfigException $e) {
-            return $this->routerPage($response, $current, ['error' => self::explain($e->getMessage()), 'posted' => $posted], 422);
+            return $this->routerPage($response, $current, ['error' => self::explain($e->getMessage()), 'posted' => $posted, 'os' => $os], 422);
         }
         $this->store->save($changes, $admin, $this->clock->now()->format('Y-m-d H:i:s'));
         $this->audit->event('admin_settings_saved', $admin, $this->remote($request), [
             'section' => 'mikrotik', 'router' => $name, 'keys' => implode(',', array_keys($changes)),
         ]);
-        $this->flash($current === null ? "Маршрутизатор «{$name}» додано." : "Маршрутизатор «{$name}» збережено.");
-        return $this->redirect($response, '/admin/settings/mikrotik');
+        $what = $os === 'routeros' ? 'Маршрутизатор' : 'Сервер';
+        $this->flash($current === null ? "{$what} «{$name}» додано." : "{$what} «{$name}» збережено.");
+        return $this->redirect($response, $home);
     }
 
     /**
-     * @param array{name: string, host: string, version: int, port: int, transport: string, user: string, list: string, disabled: bool}|null $current
+     * OS of the router being saved: a new one takes it from the form (the «Інші VPN» page
+     * passes linux / freebsd), an existing MikroTik stays a MikroTik, an existing server may
+     * switch between linux and freebsd.
+     *
+     * @param array<string, string> $posted
+     * @param array{os: string}|null $current
+     */
+    private static function postedOs(array $posted, ?array $current): string
+    {
+        $want = $posted['os'] ?? '';
+        if ($current !== null && $current['os'] === 'routeros') {
+            return 'routeros';
+        }
+        if (in_array($want, ['linux', 'freebsd'], true)) {
+            return $want;
+        }
+        return $current['os'] ?? 'routeros';
+    }
+
+    /** Page that lists routers of this kind. */
+    private static function homeFor(string $os): string
+    {
+        return $os === 'routeros' ? '/admin/settings/mikrotik' : '/admin/other-vpn';
+    }
+
+    /**
+     * «Підключення» → «Інші VPN»: Linux / FreeBSD servers reached over SSH (deploy/freebsd,
+     * deploy/linux). Cards, table, «Додати сервер», and the same check as for MikroTik,
+     * showing only these servers.
+     */
+    public function otherVpn(Request $request, Response $response): Response
+    {
+        return $this->guarded($request, $response, function (string $admin) use ($request, $response): Response {
+            $results = null;
+            if ($request->getMethod() === 'POST') {
+                if ($this->field($request, 'action', 32) !== 'test') {
+                    return $response->withStatus(400);
+                }
+                $others = array_column(array_filter($this->cfg->routers(), static fn (array $r): bool => $r['os'] !== 'routeros'), 'name');
+                $results = array_values(array_filter($this->diagnostics->routers($admin), static fn (array $x): bool => in_array($x['name'], $others, true)));
+                $this->audit->event('admin_test', $admin, $this->remote($request), [
+                    'section' => 'other_vpn', 'result' => implode(',', array_map(static fn ($x) => $x['name'] . ':' . ($x['ok'] ? 'ok' : 'fail'), $results)),
+                ]);
+            }
+            return $this->page($response, 'admin_other_vpn', 'other_vpn', [
+                'routers' => $this->cfg->routers(),
+                'hostKeys' => $this->cfg->sshHostKeys(),
+                'ownPasswords' => $this->cfg->routersWithOwnPassword(),
+                'defList' => $this->cfg->get('MT_LIST'),
+                'results' => $results,
+                'title' => 'Інші VPN — VPN-GW',
+            ]);
+        });
+    }
+
+    /**
+     * @param array{name: string, host: string, version: int, port: int, transport: string, user: string, list: string, disabled: bool, os: string}|null $current
      * @param array<string, mixed> $vars
      */
     private function routerPage(Response $response, ?array $current, array $vars = [], int $status = 200): Response
     {
-        $r = $current ?? ['name' => '', 'host' => '', 'version' => 7, 'port' => 0, 'transport' => 'api', 'user' => '', 'list' => '', 'disabled' => false];
         $posted = is_array($vars['posted'] ?? null) ? $vars['posted'] : [];
+        $newOs = in_array($vars['os'] ?? '', ['linux', 'freebsd'], true) ? $vars['os'] : 'routeros';
+        $r = $current ?? ['name' => '', 'host' => '', 'version' => 7, 'port' => 0, 'transport' => $newOs === 'routeros' ? 'api' : 'ssh',
+            'user' => '', 'list' => '', 'disabled' => false, 'os' => $newOs];
+        $os = self::postedOs($posted + ['os' => $r['os']], $current);
         $form = [
             'name' => $posted['name'] ?? $r['name'],
             'host' => $posted['host'] ?? $r['host'],
             'version' => (int) ($posted['version'] ?? $r['version']) === 6 ? 6 : 7,
             'port' => $posted['port'] ?? ($r['port'] === 0 ? '' : (string) $r['port']),
-            'transport' => ($posted['transport'] ?? $r['transport']) === 'ssh' ? 'ssh' : 'api',
+            'transport' => $os !== 'routeros' || ($posted['transport'] ?? $r['transport']) === 'ssh' ? 'ssh' : 'api',
+            'os' => $os,
             'user' => $posted['user'] ?? $r['user'],
             'list' => ($posted['list'] ?? $r['list']) === '__new' ? ($posted['list_new'] ?? '') : ($posted['list'] ?? $r['list']),
         ];
-        unset($vars['posted']);
-        return $this->page($response, 'admin_router', 'mikrotik', $vars + [
+        unset($vars['posted'], $vars['os']);
+        $server = $os !== 'routeros';
+        return $this->page($response, 'admin_router', $server ? 'other_vpn' : 'mikrotik', $vars + [
             'isNew' => $current === null,
             'disabled' => $r['disabled'],
             'orig' => $r['name'],
@@ -266,7 +332,8 @@ final class SettingsController extends AdminController
             'commonPasswordSet' => ['api' => $this->cfg->get('MT_PASS') !== '', 'ssh' => $this->cfg->get('MT_SSH_PASS') !== '' || $this->cfg->get('MT_SSH_KEY') !== ''],
             'defList' => $this->cfg->get('MT_LIST'),
             'mtLists' => $vars['mtLists'] ?? null,
-            'title' => ($current === null ? 'Новий маршрутизатор' : 'Маршрутизатор ' . $current['name']) . ' — VPN-GW',
+            'title' => ($server ? ($current === null ? 'Новий сервер' : 'Сервер ' . $current['name'])
+                : ($current === null ? 'Новий маршрутизатор' : 'Маршрутизатор ' . $current['name'])) . ' — VPN-GW',
         ], $status);
     }
 
@@ -293,6 +360,7 @@ final class SettingsController extends AdminController
             return $this->redirect($response, '/admin/settings/mikrotik');
         }
         $deleted = array_values(array_filter($routers, static fn (array $r): bool => $r['name'] === $name))[0];
+        $home = self::homeFor($deleted['os']);
         $changes = ['ROUTERS' => json_encode(array_map(self::exportRouter(...), $left), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)];
         if (in_array($name, $this->cfg->routersWithOwnPassword(), true)) {
             $pw = [];
@@ -313,25 +381,30 @@ final class SettingsController extends AdminController
             $this->cfg->withPanelValues($changes);
         } catch (ConfigException $e) {
             $this->flash('Не видалено: ' . self::explain($e->getMessage()), 'error');
-            return $this->redirect($response, '/admin/settings/mikrotik');
+            return $this->redirect($response, $home);
         }
         $this->store->save($changes, $admin, $this->clock->now()->format('Y-m-d H:i:s'));
         $this->audit->event('admin_router_deleted', $admin, $this->remote($request), [
             'router' => $name, 'host' => $deleted['host'], 'keys' => implode(',', array_keys($changes)),
         ]);
-        $this->flash("Маршрутизатор «{$name}» ({$deleted['host']}) видалено. Адреси, які портал уже додав на ньому, MikroTik видалить сам після тайм-ауту.");
-        return $this->redirect($response, '/admin/settings/mikrotik');
+        $this->flash($deleted['os'] === 'routeros'
+            ? "Маршрутизатор «{$name}» ({$deleted['host']}) видалено. Адреси, які портал уже додав на ньому, MikroTik видалить сам після тайм-ауту."
+            : "Сервер «{$name}» ({$deleted['host']}) видалено. Адреси, які портал уже додав на ньому, сервер видалить сам після тайм-ауту (cron vpngw-ssh expire).");
+        return $this->redirect($response, $home);
     }
 
     /**
      * A router as it is stored in ROUTERS (the form the panel saves).
      *
-     * @param array{name: string, host: string, version: int, port: int, transport: string, user: string, list: string, disabled: bool} $r
+     * @param array{name: string, host: string, version: int, port: int, transport: string, user: string, list: string, disabled: bool, os: string} $r
      * @return array<string, bool|int|string>
      */
     private static function exportRouter(array $r): array
     {
         $out = ['name' => $r['name'], 'host' => $r['host'], 'version' => $r['version'], 'port' => $r['port'], 'transport' => $r['transport']];
+        if (($r['os'] ?? 'routeros') !== 'routeros') {
+            $out['os'] = $r['os'];
+        }
         if ($r['user'] !== '') {
             $out['user'] = $r['user'];
         }
@@ -363,17 +436,18 @@ final class SettingsController extends AdminController
             return $this->redirect($response, '/admin/settings/mikrotik');
         }
         $disable = !$target['disabled'];
+        $home = self::homeFor($target['os']);
         $routers = array_map(static fn (array $r): array => $r['name'] === $name ? ['disabled' => $disable] + $r : $r, $this->cfg->routers());
         if (array_filter($routers, static fn (array $r): bool => !$r['disabled']) === []) {
             $this->flash('Не можна відключити єдиний увімкнений маршрутизатор: портал має працювати хоча б з одним.', 'error');
-            return $this->redirect($response, '/admin/settings/mikrotik');
+            return $this->redirect($response, $home);
         }
         $changes = ['ROUTERS' => json_encode(array_map(self::exportRouter(...), $routers), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)];
         try {
             $this->cfg->withPanelValues($changes);
         } catch (ConfigException $e) {
             $this->flash('Не змінено: ' . self::explain($e->getMessage()), 'error');
-            return $this->redirect($response, '/admin/settings/mikrotik');
+            return $this->redirect($response, $home);
         }
         $this->store->save($changes, $admin, $this->clock->now()->format('Y-m-d H:i:s'));
         $host = $target['host'];
@@ -383,7 +457,7 @@ final class SettingsController extends AdminController
         $this->flash($disable
             ? "Маршрутизатор «{$name}» ({$host}) відключено: портал тимчасово не додає на ньому адрес і не розриває сесій; усі налаштування збережено. Адреси, які портал уже додав, MikroTik видалить сам після тайм-ауту."
             : "Маршрутизатор «{$name}» ({$host}) увімкнено: портал знову працює з ним.");
-        return $this->redirect($response, '/admin/settings/mikrotik');
+        return $this->redirect($response, $home);
     }
 
     /**
@@ -473,8 +547,9 @@ final class SettingsController extends AdminController
                 continue;
             }
             $port = trim(is_string($row['port'] ?? null) ? $row['port'] : '');
-            $version = ($row['version'] ?? '') === '6' ? 6 : 7;
-            $transport = ($row['transport'] ?? '') === 'ssh' ? 'ssh' : 'api';
+            $os = in_array($row['os'] ?? '', ['linux', 'freebsd'], true) ? $row['os'] : 'routeros';
+            $version = $os === 'routeros' && ($row['version'] ?? '') === '6' ? 6 : 7;
+            $transport = $os !== 'routeros' || ($row['transport'] ?? '') === 'ssh' ? 'ssh' : 'api';
             $user = trim(is_string($row['user'] ?? null) ? $row['user'] : '');
             $list = trim(is_string($row['list'] ?? null) ? $row['list'] : '');
             if ($list === '__new') {
@@ -493,6 +568,9 @@ final class SettingsController extends AdminController
                 throw new ConfigException("Маршрутизатор «{$name}»: порт має бути числом");
             }
             $r = ['name' => $name, 'host' => $host, 'version' => $version, 'port' => (int) $port, 'transport' => $transport];
+            if ($os !== 'routeros') {
+                $r['os'] = $os;
+            }
             if ($user !== '') {
                 $r['user'] = $user;
             }
@@ -519,7 +597,7 @@ final class SettingsController extends AdminController
     /**
      * Pinned SSH host keys after this save: a key is kept only while its router keeps the
      * same name, address and port, stays on SSH and the «скинути ключ» box is not ticked.
-     * New keys are added only by the «Перевірити MikroTik» button.
+     * New keys are added only by the «Перевірити VPN сервер» button.
      *
      * @param array<string, mixed> $body
      */

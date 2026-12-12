@@ -491,7 +491,7 @@ if [[ -f "$ENV" ]]; then
       fp="$(timeout 8 ssh-keyscan -T 5 -p "$rport" "$rhost" 2>/dev/null | ssh-keygen -lf - 2>/dev/null | awk '{print $2}' | paste -sd' ' - || true)"
       pinned="$(php -r '$k=json_decode($argv[1],true); echo is_array($k) ? ($k[$argv[2]] ?? "") : "";' "${HOSTKEYS_JSON:-{\}}" "$rname" 2>/dev/null || true)"
       if [[ -z "$fp" ]]; then bad "MikroTik $rname $rhost:$rport (SSH) недоступний (/ip service ssh, address=, firewall)"
-      elif [[ -z "$pinned" ]]; then warn "MikroTik $rname (SSH $rhost:$rport) — ключ $fp ще не підтверджено: панель → MikroTik → «Перевірити MikroTik»"
+      elif [[ -z "$pinned" ]]; then warn "MikroTik $rname (SSH $rhost:$rport) — ключ $fp ще не підтверджено: панель → Підключення → «Перевірити VPN сервер»"
       elif [[ " $fp " == *" $pinned "* ]]; then ok "MikroTik $rname (SSH $rhost:$rport, v$rver) — ключ хоста збігається"
       else bad "MikroTik $rname (SSH) — КЛЮЧ ХОСТА ЗМІНИВСЯ: збережено $pinned, отримано $fp"; fi
       continue

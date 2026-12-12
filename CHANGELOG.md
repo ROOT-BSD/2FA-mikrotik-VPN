@@ -3,6 +3,79 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), нумерація версій — `MAJOR.MINOR`
 (до 1.0 — етап пілотної експлуатації; зміни можуть бути несумісними).
 
+## [1.3.0] — 2026-12-12
+
+### Додано
+- Розділ меню **«Підключення»** (замість «MikroTik») з вкладками:
+  - **«Підключення до MikroTik»** — як і раніше: маршрутизатори MikroTik і спільні параметри;
+  - **«Інші VPN»** (`/admin/other-vpn`) — сервери FreeBSD і Linux з власним VPN (наприклад, WireGuard): картки, таблиця,
+    «+ Додати сервер», «Відключити» / «Включити» / «Видалити», «Перевірити VPN сервер».
+- Форма сервера: замість «Версія RouterOS» — **«Операційна система»: Linux / FreeBSD**; протокол — лише SSH.
+  У `ROUTERS` такий запис має поле `"os": "linux"` або `"freebsd"` (записи без поля — MikroTik, як раніше).
+- **Linux**: `deploy/linux/install-linux.sh` (nftables: окрема таблиця `inet vpngw` з набором `allowed`, служба
+  `vpngw-nft.service`, `/etc/cron.d/vpngw`, обліковий запис з паролем, sudo, блок sshd, показ пароля наприкінці);
+  `vpngw-fw` уміє nftables, `vpngw-ssh` — `flock` замість `lockf`.
+- Документація: `doc/OTHER_VPN_GUIDE.md` / `.docx` (FreeBSD і Linux) замість `FREEBSD_GUIDE`; `ADMIN_GUIDE` — розділ «Інші VPN».
+- Тести: `OtherVpnConfigTest`, `AdminPanelTest::testOtherVpnServers`, варіант nftables у `FreeBsdScriptsTest`.
+
+### Змінено
+- Для серверів «Інші VPN» портал входить по SSH з ім'ям **як є**, без суфікса «+cet» (він потрібен лише RouterOS).
+  `install-freebsd.sh` тепер створює обліковий запис `vpngw` (раніше `vpngw+cet`). Сервери, налаштовані скриптом 1.2.x,
+  працюють і далі, якщо в картці вказати користувача `vpngw+cet` повністю; або запустіть скрипт 1.3.0 і вкажіть `vpngw`.
+- «Огляд»: плитка «VPN-серверів (MikroTik та інші)», у таблиці — ОС для серверів.
+- Скрипти встановлення: виправлено завершення з кодом 1 без термінала (`VPNGW_PASSWORD`).
+
+## [1.2.3] — 2026-12-12
+
+### Змінено
+- `deploy/freebsd/install-freebsd.sh`: наприкінці показує встановлений пароль облікового запису `vpngw+cet` у виділеному
+  блоці з поясненням, чому він важливий (ввести в панелі, зберегти у сховищі паролів, не пересилати відкритими каналами,
+  очистити екран). Порожній пароль під час запиту — згенерувати надійний (20 символів).
+- Документація (`FREEBSD_GUIDE`, `ADMIN_GUIDE`): примітка — доступ із сервера порталу до FreeBSD за IP (порт SSH) має бути
+  відкритий за замовчуванням, скрипт його не налаштовує; опис показу пароля.
+
+## [1.2.2] — 2026-12-12
+
+### Змінено
+- `deploy/freebsd/install-freebsd.sh`:
+  - параметр `--portal-ip` прибрано: адреса порталу не потрібна і ніде не записується (без `from=` в `authorized_keys`,
+    без `PerSourcePenaltyExemptList`, без правил `hosts.allow` і без окремого правила firewall для SSH — доступ до порту
+    SSH дають ваші правила); блоки версії 1.2.1 у `sshd_config` і `hosts.allow` під час запуску прибираються;
+  - обліковий запис `vpngw+cet` створюється з паролем: скрипт запитує його двічі з термінала (мінімум 12 символів) або бере
+    зі змінної `VPNGW_PASSWORD`; хеш SHA-512 записується в `master.passwd`. У блоці sshd для цього користувача —
+    `PasswordAuthentication yes`. Ключ порталу (`--pubkey-file`) тепер необов'язковий.
+- `doc/FREEBSD_GUIDE`: оновлено розділ «Швидке налаштування».
+
+## [1.2.1] — 2026-12-12
+
+### Додано
+- `deploy/freebsd/install-freebsd.sh` — налаштування сервера FreeBSD однією командою:
+  `sh install-freebsd.sh --portal-ip <IP порталу> --pubkey-file portal.pub`.
+  - Шляхи і firewall бере з `/etc/rc.conf` (через `sysrc`): `pf_enable`/`pf_rules`, `firewall_enable`/`firewall_coscripts`,
+    `sshd_enable`/`sshd_flags -f`, `wireguard_interfaces` (порт — `ListenPort` з конфігурації WireGuard).
+  - Встановлює `vpngw-ssh` і `vpngw-fw`, створює обліковий запис `vpngw+cet` (якщо `pw` не приймає `+` — через `master.passwd`),
+    sudo-правило, ключ порталу в `authorized_keys`, блок sshd (`ForceCommand`, `PerSourcePenaltyExemptList`), дозвіл у
+    `hosts.allow`, правила pf (у файлі `pf_rules`) або ipfw (окремий coscript, набір 7), рядки cron.
+  - Зміни лише між маркерами `# >>> vpngw-portal` / `# <<< vpngw-portal` з копією `*.vpngw-bak.<дата>`; повторний запуск
+    замінює блоки; `sshd -t`, `pfctl -nf`, `visudo -c` перед застосуванням, у разі помилки — відкат з копії.
+  - `--uninstall` прибирає все, крім облікового запису і каталогу стану.
+- `doc/FREEBSD_GUIDE`: розділ «Швидке налаштування».
+
+## [1.2.0] — 2026-12-12
+
+### Додано
+- Підключення сервера **FreeBSD** (ipfw або pf, наприклад з WireGuard) як ще одного «маршрутизатора» по SSH, без змін у логіці порталу:
+  - `deploy/freebsd/vpngw-ssh` — ForceCommand для користувача порталу: розбирає лише фіксовані команди RouterOS, які надсилає портал
+    (знайти / додати / продовжити / видалити адресу, «Перевірити VPN сервер», «VPN-акаунти»), усе інше відхиляє;
+    термін доступу (`MT_TIMEOUT`) відраховує сам, `vpngw-ssh expire` з cron щохвилини прибирає прострочені адреси
+    і відновлює таблицю після перезавантаження;
+  - `deploy/freebsd/vpngw-fw` — помічник з правами root (через sudo): `add` / `del` / `list` для IPv4 у таблиці `vpngw`;
+    firewall визначається автоматично (pf, якщо ввімкнений, інакше ipfw); для pf під час видалення обриваються наявні з'єднання;
+  - інструкція `doc/FREEBSD_GUIDE.md` / `.docx`; тест `tests/Deploy/FreeBsdScriptsTest.php`.
+
+### Змінено
+- Кнопку «Перевірити MikroTik» перейменовано на **«Перевірити VPN сервер»** (панель, повідомлення порталу та `install.sh`, документація).
+
 ## [1.1.5] — 2026-12-10
 
 ### Змінено

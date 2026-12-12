@@ -1,0 +1,156 @@
+#!/bin/sh
+# /usr/local/libexec/vpngw-ssh — VPN-GW portal → FreeBSD (ipfw / pf) or Linux (nftables) over SSH.
+#
+# The portal talks to this host as to a MikroTik over SSH: it sends a few fixed RouterOS console
+# commands. sshd runs this script instead of a shell (ForceCommand / command= in authorized_keys);
+# the command is in $SSH_ORIGINAL_COMMAND. Every value is checked against a strict pattern;
+# anything else is refused. The firewall is changed only through the root helper vpngw-fw (sudo).
+#
+#   ssh (portal):  address-list find / add / set / remove, session drop, list overview
+#   cron:          vpngw-ssh expire   — removes expired addresses, re-syncs the firewall table
+#   admin:         vpngw-ssh show     — current entries
+#
+# An entry is one file $STATE/<ip>: "<expires epoch> <list> <comment>".
+# The RouterOS item id is the IP in hex (*CB007105 = 203.0.113.5), so no id map is needed.
+
+PATH=/bin:/usr/bin:/sbin:/usr/sbin:/usr/local/bin:/usr/local/sbin
+STATE=/var/db/vpngw                                  # Linux: /var/lib/vpngw (set by install-linux.sh)
+LISTS="vpngw"                                        # lists reported as used by a firewall rule
+HELPER="sudo -n /usr/local/sbin/vpngw-fw"
+
+# one change at a time (portal and cron)
+if [ -z "$VPNGW_LOCKED" ]; then
+    if command -v lockf >/dev/null 2>&1; then            # FreeBSD
+        VPNGW_LOCKED=1 exec lockf -k -t 15 "$STATE/.lock" "$0" "$@"
+    fi
+    VPNGW_LOCKED=1 exec flock -w 15 "$STATE/.lock" "$0" "$@"   # Linux (util-linux)
+fi
+
+O='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+IP="$O\.$O\.$O\.$O"
+L='[A-Za-z0-9_.-]{1,64}'
+T='[0-9]{1,3}:[0-5][0-9]:[0-5][0-9]'
+CM='[A-Za-z0-9 _.:-]{1,128}'
+ID='\*[0-9A-Fa-f]{8}'
+
+err() { echo "$*"; exit 1; }                  # any output = error for the portal
+is() { printf '%s\n' "$C" | grep -Eqx "$1"; }
+get() { printf '%s\n' "$C" | sed -En "s#^$1\$#$2#p"; }
+
+secs() {    # HH:MM:SS -> seconds (expr: no octal surprises with 08, 09)
+    h=$(expr "${1%%:*}" + 0); r=${1#*:}; m=$(expr "${r%%:*}" + 0); s=$(expr "${r#*:}" + 0)
+    echo $((h * 3600 + m * 60 + s))
+}
+
+ip2id() {
+    old_ifs=$IFS; IFS=.; set -- $1; IFS=$old_ifs
+    printf '*%02X%02X%02X%02X' "$1" "$2" "$3" "$4"
+}
+
+id2ip() {
+    h=${1#\*}
+    printf '%d.%d.%d.%d' "0x$(echo "$h" | cut -c1-2)" "0x$(echo "$h" | cut -c3-4)" \
+        "0x$(echo "$h" | cut -c5-6)" "0x$(echo "$h" | cut -c7-8)"
+}
+
+valid() {   # entry exists and not expired; sets E_EXP E_LIST
+    [ -f "$STATE/$1" ] || return 1
+    read -r E_EXP E_LIST _ < "$STATE/$1" || return 1
+    [ "$E_EXP" -gt "$(date +%s)" ]
+}
+
+fw() { $HELPER "$@" >/dev/null 2>&1 || err "failure: firewall: vpngw-fw $*"; }
+
+expire() {
+    now=$(date +%s)
+    for f in "$STATE"/*; do
+        [ -f "$f" ] || continue
+        ip=${f##*/}
+        read -r exp _ < "$f"
+        if [ "${exp:-0}" -le "$now" ]; then
+            rm -f "$f"; fw del "$ip"
+        fi
+    done
+    # re-sync: after a reboot the table is empty; foreign addresses are removed
+    have=$($HELPER list) || err "failure: firewall: vpngw-fw list"
+    for f in "$STATE"/*; do
+        [ -f "$f" ] || continue
+        echo "$have" | grep -Fqx "${f##*/}" || fw add "${f##*/}"
+    done
+    for ip in $have; do
+        [ -f "$STATE/$ip" ] || fw del "$ip"
+    done
+}
+
+case "$1" in
+expire) expire; exit 0 ;;
+show)
+    now=$(date +%s)
+    for f in "$STATE"/*; do
+        [ -f "$f" ] || continue
+        read -r exp list comment < "$f"
+        printf '%-16s %-10s %-12s %6ss  %s\n' "${f##*/}" "$(ip2id "${f##*/}")" "$list" $((exp - now)) "$comment"
+    done
+    exit 0 ;;
+esac
+
+C=$SSH_ORIGINAL_COMMAND
+[ -n "$C" ] || err "interactive login is not allowed"
+
+# 1. find:  :put [:tostr [/ip firewall address-list find list="L" address="IP"]]
+if is ":put \[:tostr \[/ip firewall address-list find list=\"$L\" address=\"$IP\"\]\]"; then
+    list=$(get ':put \[:tostr \[/ip firewall address-list find list="([^"]*)" address="([^"]*)"\]\]' '\1')
+    ip=$(get ':put \[:tostr \[/ip firewall address-list find list="([^"]*)" address="([^"]*)"\]\]' '\2')
+    if valid "$ip" && [ "$E_LIST" = "$list" ]; then ip2id "$ip"; echo; fi
+    exit 0
+
+# 2. add:  /ip firewall address-list add list="L" address="IP" timeout=HH:MM:SS comment="..."
+elif is "/ip firewall address-list add list=\"$L\" address=\"$IP\" timeout=$T comment=\"$CM\""; then
+    re='/ip firewall address-list add list="([^"]*)" address="([^"]*)" timeout=([0-9:]*) comment="([^"]*)"'
+    list=$(get "$re" '\1'); ip=$(get "$re" '\2'); t=$(get "$re" '\3'); comment=$(get "$re" '\4')
+    valid "$ip" && [ "$E_LIST" = "$list" ] && err "failure: already have such entry"
+    echo "$(( $(date +%s) + $(secs "$t") )) $list $comment" > "$STATE/$ip.new" && mv "$STATE/$ip.new" "$STATE/$ip"
+    fw add "$ip"
+    exit 0
+
+# 3. set:  /ip firewall address-list set *ID timeout=HH:MM:SS comment="..."
+elif is "/ip firewall address-list set $ID timeout=$T comment=\"$CM\""; then
+    re='/ip firewall address-list set (\*[0-9A-Fa-f]*) timeout=([0-9:]*) comment="([^"]*)"'
+    ip=$(id2ip "$(get "$re" '\1')"); t=$(get "$re" '\2'); comment=$(get "$re" '\3')
+    [ -f "$STATE/$ip" ] || err "no such item"
+    read -r _ list _ < "$STATE/$ip"
+    echo "$(( $(date +%s) + $(secs "$t") )) $list $comment" > "$STATE/$ip.new" && mv "$STATE/$ip.new" "$STATE/$ip"
+    fw add "$ip"
+    exit 0
+
+# 4. remove:  /ip firewall address-list remove *ID
+elif is "/ip firewall address-list remove $ID"; then
+    ip=$(id2ip "$(get '/ip firewall address-list remove (\*[0-9A-Fa-f]*)' '\1')")
+    [ -f "$STATE/$ip" ] || err "no such item"
+    rm -f "$STATE/$ip"
+    fw del "$ip"
+    exit 0
+
+# 5. revoke: drop PPP / IPsec sessions — none here (pf states are killed by "vpngw-fw del")
+elif is "/ppp active remove \[find name=\"$L\"\]" || is "/ip ipsec active-peers remove \[find remote-address=$IP\]"; then
+    exit 0
+
+# 6. «Перевірити VPN сервер»: address lists and the rules that use them
+elif is ':local a \[:toarray ""\]; :foreach i in=\[/ip firewall address-list find\] do=.*:put "END"'; then
+    now=$(date +%s)
+    for f in "$STATE"/*; do
+        [ -f "$f" ] || continue
+        read -r exp list _ < "$f"
+        [ "$exp" -gt "$now" ] && echo "$list"
+    done | sort | uniq -c | while read -r n list; do echo "E $n $list"; done
+    for l in $LISTS; do echo "R $l"; done
+    echo "END"
+    exit 0
+
+# 7. «VPN-акаунти»: no PPP secrets here
+elif is ':foreach i in=\[/ppp secret find\] do=.*:put "END"'; then
+    echo "END"
+    exit 0
+fi
+
+err "bad command name (vpngw-ssh)"

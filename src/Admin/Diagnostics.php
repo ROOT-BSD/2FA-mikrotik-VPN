@@ -74,7 +74,7 @@ class Diagnostics
 
     /**
      * Address lists of every router (saved settings), for choosing MT_LIST in the panel.
-     * SSH routers must already have a confirmed host key («Перевірити MikroTik»).
+     * SSH routers must already have a confirmed host key («Перевірити VPN сервер»).
      *
      * @return array{lists: array<string, array<string, array{entries: int, rules: int}>>, errors: list<Check>, routers: list<string>}
      *         lists: name => router => counts

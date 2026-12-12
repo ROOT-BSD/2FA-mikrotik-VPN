@@ -77,7 +77,12 @@ $srcLabel = ['panel' => 'змінено в панелі', 'env' => 'з .env', 'd
     $defList = $values['MT_LIST'] ?? '';
 ?>
         <div class="row g-3 router-cards">
-<?php $activeCount = count(array_filter($savedRouters, static fn ($x) => !$x['disabled'])); ?>
+<?php
+    $allRouters = $savedRouters;   // the limits (last enabled / last router) count MikroTik and «Інші VPN» together
+    $activeCount = count(array_filter($allRouters, static fn ($x) => !$x['disabled']));
+    $savedRouters = array_values(array_filter($allRouters, static fn ($x) => ($x['os'] ?? 'routeros') === 'routeros'));
+    $otherCount = count($allRouters) - count($savedRouters);
+?>
 <?php foreach ($savedRouters as $r): $rn = $r['name']; $tr = $r['transport'] === 'ssh' ? 'ssh' : 'api'; $off = $r['disabled']; ?>
             <div class="col-md-6 col-xl-4">
                 <div class="card h-100 router-card <?= $off ? 'router-off' : 'router-on' ?>">
@@ -106,7 +111,7 @@ $srcLabel = ['panel' => 'змінено в панелі', 'env' => 'з .env', 'd
 <?php else: ?>
                         <button type="submit" form="router-toggle" name="router" value="<?= $e($rn) ?>" class="btn btn-outline-secondary btn-sm"<?= $activeCount < 2 ? ' disabled title="Єдиний увімкнений маршрутизатор відключити не можна"' : '' ?>>Відключити</button>
 <?php endif ?>
-                        <button type="submit" form="router-delete" name="router" value="<?= $e($rn) ?>" class="btn btn-outline-danger btn-sm ms-auto"<?= count($savedRouters) < 2 || (!$off && $activeCount < 2) ? ' disabled title="Єдиний увімкнений маршрутизатор видалити не можна"' : '' ?>>Видалити</button>
+                        <button type="submit" form="router-delete" name="router" value="<?= $e($rn) ?>" class="btn btn-outline-danger btn-sm ms-auto"<?= count($allRouters) < 2 || (!$off && $activeCount < 2) ? ' disabled title="Єдиний увімкнений маршрутизатор видалити не можна"' : '' ?>>Видалити</button>
                     </div>
                 </div>
             </div>
@@ -118,6 +123,9 @@ $srcLabel = ['panel' => 'змінено в панелі', 'env' => 'з .env', 'd
             </div>
         </div>
 
+<?php if ($otherCount > 0): ?>
+        <p class="small text-muted mt-2 mb-0">Сервери Linux / FreeBSD (<?= $e($otherCount) ?>) — на вкладці <a href="<?= $e($base) ?>/admin/other-vpn">«Інші VPN»</a>.</p>
+<?php endif ?>
         <div class="card mt-3">
             <div class="card-header">Підключені маршрутизатори</div>
             <div class="table-responsive">
@@ -134,7 +142,7 @@ $srcLabel = ['panel' => 'змінено в панелі', 'env' => 'з .env', 'd
                             <td><?= $r['list'] !== '' ? $e($r['list']) : '<span class="text-muted">' . $e($defList) . '</span>' ?></td>
                             <td><?= $tr !== 'ssh' ? '<span class="text-muted">—</span>' : (isset($hostKeys[$rn]) ? '<span class="badge bg-success">підтверджено</span>' : '<span class="badge bg-warning text-dark">не підтверджено</span>') ?></td>
                             <td><?= $r['disabled'] ? 'відключено' : 'активний' ?></td>
-                            <td class="text-end"><button type="submit" form="router-delete" name="router" value="<?= $e($rn) ?>" class="btn btn-outline-danger btn-sm py-0"<?= count($savedRouters) < 2 || (!$r['disabled'] && $activeCount < 2) ? ' disabled title="Єдиний увімкнений маршрутизатор видалити не можна"' : '' ?>>Видалити</button></td>
+                            <td class="text-end"><button type="submit" form="router-delete" name="router" value="<?= $e($rn) ?>" class="btn btn-outline-danger btn-sm py-0"<?= count($allRouters) < 2 || (!$r['disabled'] && $activeCount < 2) ? ' disabled title="Єдиний увімкнений маршрутизатор видалити не можна"' : '' ?>>Видалити</button></td>
                         </tr>
 <?php endforeach ?>
                     </tbody>
@@ -227,7 +235,7 @@ $srcLabel = ['panel' => 'змінено в панелі', 'env' => 'з .env', 'd
         <p class="small text-muted">Підключається до кожного активного (не відключеного) маршрутизатора зі збереженими налаштуваннями і читає його address-list. Нічого не змінює.</p>
         <form method="post" action="<?= $e($action) ?>">
             <input type="hidden" name="csrf" value="<?= $e($csrf) ?>">
-            <button type="submit" name="action" value="test" class="btn btn-outline-primary btn-sm">Перевірити MikroTik</button>
+            <button type="submit" name="action" value="test" class="btn btn-outline-primary btn-sm">Перевірити VPN сервер</button>
         </form>
     </div>
 </div>

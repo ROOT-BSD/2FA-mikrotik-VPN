@@ -21,7 +21,8 @@ final class RouterOsFactory
             $c = $cfg->routerCredentials($r);
             if ($r['transport'] === 'ssh') {
                 $clients[] = SshClient::create($r['name'], $r['host'], $r['port'], $c['user'], $c['password'],
-                    $cfg->get('MT_SSH_KEY'), $cfg->get('MT_SSH_KEY_PASS'), $pinned[$r['name']] ?? null, $trustOnFirstUse);
+                    $cfg->get('MT_SSH_KEY'), $cfg->get('MT_SSH_KEY_PASS'), $pinned[$r['name']] ?? null, $trustOnFirstUse,
+                    ($r['os'] ?? 'routeros') !== 'routeros');
                 continue;
             }
             $args = [$r['name'], $r['host'], $r['port'], $c['user'], $c['password'], $cfg->get('MT_CA_FILE')];

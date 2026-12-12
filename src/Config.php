@@ -18,7 +18,7 @@ use VpnGw\Storage\Database;
  * Sources, lowest to highest priority: built-in defaults -> .env -> values saved in
  * the admin panel (SQLite "settings" table, only keys from SettingsSchema).
  *
- * @phpstan-type RouterDef array{name: string, host: string, version: int, port: int, transport: string, user: string, list: string, disabled: bool}
+ * @phpstan-type RouterDef array{name: string, host: string, version: int, port: int, transport: string, user: string, list: string, disabled: bool, os: string}
  */
 final class Config
 {
@@ -91,6 +91,13 @@ final class Config
 
     /** Router access protocols: REST (RouterOS 7) / API-SSL (RouterOS 6), or SSH (both). */
     public const TRANSPORTS = ['api', 'ssh'];
+
+    /**
+     * 1.3.0: «os» of a router entry. routeros — MikroTik («Підключення до MikroTik»); linux / freebsd —
+     * a server with deploy/freebsd or deploy/linux scripts («Інші VPN»): always SSH, the login name is
+     * used as is (no «+cet»), the RouterOS version does not apply (stored as 7).
+     */
+    public const OSES = ['routeros', 'linux', 'freebsd'];
 
     /** @var array<string, string> */
     private array $v;
@@ -524,11 +531,16 @@ final class Config
             if (!is_array($r)
                 || !is_string($r['name'] ?? null) || !preg_match('/^[A-Za-z0-9_-]{1,32}$/', $r['name'])
                 || !is_string($r['host'] ?? null) || $r['host'] === ''
-                || !in_array($r['version'] ?? null, [6, 7], true)
+                || !in_array($r['os'] ?? 'routeros', self::OSES, true)
+                || !in_array($r['version'] ?? (($r['os'] ?? 'routeros') === 'routeros' ? null : 7), [6, 7], true)
                 || !preg_match('/^[A-Za-z0-9.-]{1,253}$/', $r['host'])
                 || !is_int($r['port'] ?? null) || $r['port'] < 1 || $r['port'] > 65535
                 || !in_array($r['transport'] ?? 'api', self::TRANSPORTS, true)) {
-                throw new ConfigException("ROUTERS[$i]: need name, host, version (6|7), port, transport (api|ssh)");
+                throw new ConfigException("ROUTERS[$i]: need name, host, version (6|7), port, transport (api|ssh), os (routeros|linux|freebsd)");
+            }
+            $os = $r['os'] ?? 'routeros';
+            if ($os !== 'routeros' && ($r['transport'] ?? 'ssh') !== 'ssh') {
+                throw new ConfigException("ROUTERS[$i]: a $os server is reached only over SSH (transport ssh)");
             }
             $user = $r['user'] ?? '';
             if (!is_string($user) || ($user !== '' && !preg_match('/^[A-Za-z0-9._@-]{1,64}$/', $user))) {
@@ -542,8 +554,9 @@ final class Config
             if (!is_bool($disabled)) {
                 throw new ConfigException("ROUTERS[$i]: disabled must be true or false");
             }
-            $out[] = ['name' => $r['name'], 'host' => $r['host'], 'version' => $r['version'], 'port' => $r['port'],
-                'transport' => $r['transport'] ?? 'api', 'user' => $user, 'list' => $list, 'disabled' => $disabled];
+            $out[] = ['name' => $r['name'], 'host' => $r['host'], 'version' => $os === 'routeros' ? $r['version'] : 7, 'port' => $r['port'],
+                'transport' => $os === 'routeros' ? ($r['transport'] ?? 'api') : 'ssh', 'user' => $user, 'list' => $list, 'disabled' => $disabled,
+                'os' => $os];
         }
         if (array_filter($out, static fn (array $r): bool => !$r['disabled']) === []) {
             throw new ConfigException('ROUTERS: at least one router must be enabled (all are "disabled": true)');

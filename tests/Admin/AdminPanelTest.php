@@ -1720,4 +1720,70 @@ final class AdminPanelTest extends TestCase
         self::assertContains($r->getStatusCode(), [400, 403]);
         self::assertArrayNotHasKey('ROUTERS', $this->settings()->values());
     }
+
+    /** 1.3.0: «Підключення» → «Підключення до MikroTik» / «Інші VPN»; a FreeBSD server with an OS instead of RouterOS version. */
+    public function testOtherVpnServers(): void
+    {
+        $this->login();
+        $html = self::body($this->request('GET', '/admin/settings/mikrotik'));
+        self::assertStringContainsString('>Підключення</a>', $html, 'top menu');
+        self::assertStringContainsString('href="/k7f3x/admin/other-vpn"', $html, 'tab «Інші VPN»');
+        self::assertStringContainsString('>Підключення до MikroTik</a>', $html);
+
+        $add = self::body($this->request('GET', '/admin/routers/add?os=freebsd'));
+        self::assertStringContainsString('Новий сервер', $add);
+        self::assertStringContainsString('name="router[os]"', $add);
+        self::assertStringContainsString('<option value="freebsd" selected>FreeBSD</option>', $add);
+        self::assertStringContainsString('<option value="linux">Linux</option>', $add);
+        self::assertStringNotContainsString('Версія RouterOS', $add);
+        self::assertStringContainsString('name="router[transport]" value="ssh"', $add);
+        self::assertStringContainsString('Версія RouterOS', self::body($this->request('GET', '/admin/routers/add')), 'MikroTik form unchanged');
+
+        $r = $this->request('POST', '/admin/routers/add', ['action' => 'save', 'router' => [
+            'name' => 'wg', 'host' => '10.0.30.1', 'port' => '22', 'os' => 'freebsd', 'transport' => 'ssh',
+            'user' => 'vpngw', 'password' => 'Very-Long-Pass-2026', 'list' => 'vpngw',
+        ]]);
+        self::assertSame(303, $r->getStatusCode(), self::body($r));
+        self::assertSame('/k7f3x/admin/other-vpn', $r->getHeaderLine('Location'));
+        $routers = json_decode($this->settings()->values()['ROUTERS'], true);
+        self::assertSame(['name' => 'wg', 'host' => '10.0.30.1', 'version' => 7, 'port' => 22, 'transport' => 'ssh', 'os' => 'freebsd', 'user' => 'vpngw', 'list' => 'vpngw'], $routers[2]);
+        self::assertArrayNotHasKey('os', $routers[0], 'MikroTik entries stay as before');
+
+        $this->boot();
+        $other = self::body($this->request('GET', '/admin/other-vpn'));
+        self::assertStringContainsString('Сервер «wg» додано.', $other);
+        self::assertStringContainsString('<dd class="col-7 os">FreeBSD</dd>', $other);
+        self::assertStringContainsString('ключ не підтверджено', $other);
+        self::assertStringContainsString('href="/k7f3x/admin/routers/add?os=freebsd"', $other);
+        self::assertStringNotContainsString('value="core"', $other, 'MikroTik routers are not listed here');
+        $mt = self::body($this->request('GET', '/admin/settings/mikrotik'));
+        self::assertStringNotContainsString('form="router-toggle" name="router" value="wg"', $mt, 'not on the MikroTik page');
+        self::assertStringContainsString('Сервери Linux / FreeBSD (1)', $mt);
+
+        $edit = self::body($this->request('GET', '/admin/routers/edit/wg'));
+        self::assertStringContainsString('Сервер wg', $edit);
+        self::assertStringContainsString('&larr; Інші VPN', $edit);
+        $r = $this->request('POST', '/admin/routers/edit/wg', ['action' => 'save', 'router' => [
+            'name' => 'wg', 'host' => '10.0.30.1', 'port' => '22', 'os' => 'linux', 'transport' => 'ssh', 'user' => 'vpngw', 'list' => 'vpngw',
+        ]]);
+        self::assertSame('/k7f3x/admin/other-vpn', $r->getHeaderLine('Location'), self::body($r));
+        self::assertSame('linux', json_decode($this->settings()->values()['ROUTERS'], true)[2]['os']);
+
+        // a MikroTik cannot become a server through a forged field
+        $this->boot();
+        $this->request('POST', '/admin/routers/edit/core', ['action' => 'save', 'router' => [
+            'name' => 'core', 'host' => '10.0.10.1', 'version' => '7', 'port' => '8443', 'transport' => 'api', 'os' => 'linux',
+        ]]);
+        self::assertArrayNotHasKey('os', json_decode($this->settings()->values()['ROUTERS'], true)[0]);
+
+        // toggle from «Інші VPN» returns there
+        $this->boot();
+        $r = $this->request('POST', '/admin/settings/mikrotik', ['action' => 'toggle_router', 'router' => 'wg']);
+        self::assertSame('/k7f3x/admin/other-vpn', $r->getHeaderLine('Location'));
+        self::assertTrue(json_decode($this->settings()->values()['ROUTERS'], true)[2]['disabled']);
+
+        $this->boot();
+        $checked = self::body($this->request('POST', '/admin/other-vpn', ['action' => 'test']));
+        self::assertStringContainsString('Результат перевірки', $checked);
+    }
 }

@@ -31,5 +31,5 @@ add chain=input protocol=tcp dst-port=22 src-address=10.0.50.0/24 action=accept 
 add chain=input protocol=tcp dst-port=22 action=drop comment="VPN-GW: SSH deny others"
 
 # --- confirm the host key -----------------------------------------------------------
-# Admin panel -> MikroTik -> «Перевірити MikroTik» saves the router's SSH host key.
+# Admin panel -> MikroTik -> «Перевірити VPN сервер» saves the router's SSH host key.
 # Compare it from an admin PC:  ssh-keyscan -p 22 <router> | ssh-keygen -lf -
