@@ -1,6 +1,6 @@
 # Інші VPN: підключення серверів FreeBSD і Linux до порталу VPN-GW
 
-**VPN-GW 1.3.0 · 12.12.2026** · Для адміністраторів. Скрипти — у каталогах `deploy/freebsd/` і `deploy/linux/` архіву. Решта документації — `ADMIN_GUIDE.md`, `INSTALL_GUIDE.md`.
+**VPN-GW 1.3.1 · 12.12.2026** · Для адміністраторів. Скрипти — у каталогах `deploy/freebsd/` і `deploy/linux/` архіву. Решта документації — `ADMIN_GUIDE.md`, `INSTALL_GUIDE.md`.
 
 ## 1. Як це працює
 

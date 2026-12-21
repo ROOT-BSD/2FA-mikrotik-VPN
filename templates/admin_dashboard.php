@@ -40,7 +40,9 @@ $stateBadge = ['queued' => 'bg-secondary', 'running' => 'bg-primary', 'ok' => 'b
             <div class="card-header">Підключення</div>
             <div class="card-body">
                 <table class="table table-sm mb-0">
-                    <tr><th class="label-col">Підключення</th><td><?php foreach ($routers as $r): ?><?= $r['disabled'] ? '<span class="text-muted">' : '' ?><?= $e($r['name']) ?> — <?= $e($r['host']) ?>:<?= $e($r['port']) ?> (<?= ($r['os'] ?? 'routeros') === 'routeros' ? 'RouterOS ' . $e($r['version']) . ', ' . ($r['transport'] === 'ssh' ? 'SSH' : 'API') : $e(['linux' => 'Linux', 'freebsd' => 'FreeBSD'][$r['os']] ?? $r['os']) . ', SSH' ?>)<?= $r['disabled'] ? ' — відключено</span>' : '' ?><br><?php endforeach ?></td></tr>
+                    <tr><th class="label-col">Підключення</th><td class="connections"><?php foreach ($routers as $r):
+    $osName = ($r['os'] ?? 'routeros') === 'routeros' ? 'RouterOS ' . $r['version'] : (['linux' => 'Linux', 'freebsd' => 'FreeBSD'][$r['os']] ?? $r['os']); ?>
+<?php if ($r['disabled']): ?><span class="text-muted"><?= $e($r['host']) ?> — <?= $e($osName) ?> (відключено)</span><?php else: ?><strong class="text-success"><?= $e($r['host']) ?> — <?= $e($osName) ?></strong><?php endif ?><br><?php endforeach ?></td></tr>
                     <tr><th>AD</th><td><?= $e(implode(', ', $ldapHosts)) ?></td></tr>
                     <tr><th>Пошта</th><td><?= $smtp === '' ? '<span class="text-muted">вимкнено</span>' : $e($smtp) ?></td></tr>
                     <tr><th>Журнал</th><td><code><?= $e($logPath) ?></code></td></tr>

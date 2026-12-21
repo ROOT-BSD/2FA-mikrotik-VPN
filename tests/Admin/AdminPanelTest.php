@@ -1459,7 +1459,9 @@ final class AdminPanelTest extends TestCase
         self::assertStringContainsString('<tr class="table-secondary text-muted">', $html);
         $dash = self::body($this->request('GET', '/admin'));
         self::assertStringContainsString('+ 1 відключено', $dash);
-        self::assertStringContainsString('10.0.20.1:', $dash);
+        self::assertStringContainsString('<span class="text-muted">10.0.20.1 — RouterOS 6 (відключено)</span>', $dash);
+        self::assertStringContainsString('<strong class="text-success">10.0.10.1 — RouterOS 7</strong>', $dash, '1.3.1: only IP and OS, bold green');
+        self::assertStringNotContainsString('10.0.10.1:8443', $dash);
 
         // the last active one can be neither disabled nor deleted
         foreach (['toggle_router', 'delete_router'] as $action) {
@@ -1785,5 +1787,10 @@ final class AdminPanelTest extends TestCase
         $this->boot();
         $checked = self::body($this->request('POST', '/admin/other-vpn', ['action' => 'test']));
         self::assertStringContainsString('Результат перевірки', $checked);
+
+        // 1.3.1: «Огляд» shows a server as IP and OS
+        $this->request('POST', '/admin/settings/mikrotik', ['action' => 'toggle_router', 'router' => 'wg']);
+        $this->boot();
+        self::assertStringContainsString('<strong class="text-success">10.0.30.1 — Linux</strong>', self::body($this->request('GET', '/admin')));
     }
 }
